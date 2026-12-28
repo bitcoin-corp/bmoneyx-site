@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your money · bMoneyX</title>
+<meta name="description" content="Drop in your bank statements and see your money in one place. They are read on your device and never uploaded.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://bwalletx.com/b-button.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/logo.svg" width="19" height="25" alt=""><span>bMoney<b>X</b></span></a>
+  <span class="grow"></span>
+  <button class="ghost small" id="forget" hidden>Clear<span class="hide-s">&nbsp;everything</span></button>
+  <span data-bwx-connect></span>
+</header>
+<div class="shell">
+  <nav class="tabs" aria-label="Sections">
+    <button data-tab="overview"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Overview</button>
+    <button data-tab="payments"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Payments</button>
+    <button data-tab="regular"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 12a8 8 0 01-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></svg>Regular</button>
+    <button data-tab="company"><svg viewBox="0 0 24 24"><path d="M5 20V5h9v15M14 10h5v10M3 20h18M8 9h3M8 13h3"/></svg>Company</button>
+    <button data-tab="connections"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M8 11l-2 2a3.5 3.5 0 005 5l2-2M16 13l2-2a3.5 3.5 0 00-5-5l-2 2"/></svg>Connections</button>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="tip" role="status" hidden></div>
+<input type="file" id="file" accept=".csv,.ofx,.qfx,.txt,text/csv" multiple hidden>
+<noscript><p style="padding:24px">This page needs JavaScript, because it reads your statements here on your device.</p></noscript>
+<script src="/money.js"></script>
+<script src="/example.js"></script>
+<script src="/app.js"></script>
+<script src="https://connect.bwalletx.com/v0.9/connect.js" crossorigin="anonymous"></script>
+<script src="/bwx-connect.js"></script>
+</body>
+</html>

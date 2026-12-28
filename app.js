@@ -1,0 +1,148 @@
+(() => {
+  'use strict';
+  const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
+  /** Everything lives here, in this tab. Nothing is stored and nothing is sent. */
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], find: '', kind: '', wallet: false };
+  const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  /** Text from a statement only ever goes in as text. */
+  const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); } n.append(...kids.flat().filter((k) => k != null && k !== false)); return n; };
+  const svg = (tag, props = {}, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); n.append(...kids); return n; };
+  const all = () => M.markMoves(S.accounts.flatMap((a) => a.list.map((t) => ((t.account = a.name), t)))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const choose = () => file.click();
+  const addBtn = (cls = 'ghost') => el('button', { class: cls, onclick: choose }, 'Add a statement');
+
+  async function take(files) {
+    if (S.example) { S.accounts = []; S.example = false; }
+    S.notes = [];
+    for (const f of files) {
+      try {
+        if (f.size > M.MAX_BYTES) throw new Error('That file is over 10 MB. Try one year at a time.');
+        const r = M.read(await f.text());
+        const base = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Account';
+        // A statement that shares payments with an account already here belongs to it.
+        const mine = S.accounts.find((a) => M.merge(a.list, r.list).same >= Math.min(3, r.list.length));
+        let said;
+        if (mine) { const m = M.merge(mine.list, r.list); mine.list = m.list; said = `${m.added} new payments added to ${mine.name}. ${m.same} were already there.`; }
+        else { let name = base, n = 2; while (S.accounts.some((a) => a.name === name)) name = `${base} ${n++}`; S.accounts.push({ name, list: r.list }); said = `${r.list.length} payments read.`; }
+        S.notes.push({ ok: true, text: `${f.name}: ${said}${r.skipped ? ` ${r.skipped} lines weren’t payments I could read, so I left them out.` : ''}` });
+      } catch (e) { S.notes.push({ ok: false, text: `${f.name}: ${e.message}` }); }
+    }
+    S.tab = S.accounts.length ? 'overview' : S.tab; draw();
+  }
+  file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
+  const showExample = () => { S.accounts = window.bMoneyExample(); S.example = true; S.notes = []; draw(); };
+  $('forget').addEventListener('click', () => { S.accounts = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+
+  const tip = $('tip');
+  const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
+  const hideTip = () => { tip.hidden = true; };
+
+  function chart(ms) {
+    const slim = innerWidth < 700, W = slim ? 350 : 640, H = 230, L = 46, B = 24, T = 8, top = Math.max(...ms.map((m) => Math.max(m.in, m.out)), 1);
+    const pow = 10 ** Math.floor(Math.log10(top)), step = [0.25, 0.5, 1, 2, 2.5, 5].map((n) => n * pow).find((n) => top / n <= 4) || pow * 5, max = Math.ceil(top / step) * step;
+    const y = (v) => T + (H - T - B) * (1 - v / max), slot = (W - L) / ms.length, bw = Math.min(24, Math.max(3, (slot - (slim ? 6 : 10)) / 2));
+    const s = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': 'Money in and out each month' });
+    for (let v = 0; v <= max + 1; v += step) { s.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? '#1b1c21' : '#34353c' })); const t = svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = gbp(v, true); s.append(t); }
+    const bar = (x, v, c) => { const h = y(0) - y(v), r = Math.min(4, h, bw / 2); return svg('path', { fill: c, d: h <= 0 ? '' : `M${x} ${y(0)}V${y(v) + r}q0-${r} ${r}-${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` }); };
+    ms.forEach((m, i) => {
+      const x = L + i * slot, mid = x + slot / 2, lines = [`In ${gbp(m.in)}`, `Out ${gbp(m.out)}`, `${m.in >= m.out ? 'Kept' : 'Short by'} ${gbp(Math.abs(m.in - m.out))}`];
+      const g = svg('g', { tabindex: 0, role: 'img', 'aria-label': `${mon(m.month, true)}: ${lines.join(', ')}` }, svg('rect', { class: 'hit', x, y: T, width: slot, height: H - T - B }), bar(mid - bw - 1, m.in, 'var(--in)'), bar(mid + 1, m.out, 'var(--out)'));
+      if (i % Math.ceil(ms.length / (slim ? 6 : 12)) === 0) { const t = svg('text', { x: mid, y: H - 6, 'text-anchor': 'middle' }); t.textContent = mon(m.month); g.append(t); }
+      for (const ev of ['pointerenter', 'focus']) g.addEventListener(ev, (e) => showTip(e, mon(m.month, true), lines)); for (const ev of ['pointerleave', 'blur']) g.addEventListener(ev, hideTip); s.append(g);
+    });
+    return s;
+  }
+  const table = (heads, rows) => el('table', {}, el('thead', {}, el('tr', {}, heads.map((h, i) => el('th', { class: i ? 'r' : '' }, h)))), el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c, i) => el('td', { class: i ? 'r num' : '' }, c))))));
+
+  const head = (t, sub, ...right) => el('div', { class: 'head' }, el('div', {}, el('h1', {}, t), sub && el('p', {}, sub)), el('span', { class: 'grow' }), ...right);
+  const tile = (label, value, note) => el('div', { class: 'card tile s4' }, el('p', {}, label), el('strong', { class: 'num' }, value), el('small', {}, note));
+
+  function start() {
+    const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from any of your banks. They are read right here on your device and never uploaded.'),
+      el('div', { class: 'row2' }, el('button', { class: 'b-button', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', style: 'height:52px', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
+    return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'In this preview nothing is kept. Keeping it encrypted in your bWalletX comes next.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
+  }
+
+  function overview(list) {
+    if (!list.length) return start();
+    const ms = M.months(list), full = ms.slice(-12), ks = M.kinds(list.filter((t) => t.date.slice(0, 7) >= full[0].month)), rs = M.regular([...list]), bal = S.accounts.map((a) => ({ a, b: M.balance(a.list) })), known = bal.filter((x) => x.b), oldest = known.map((x) => x.b.on).sort()[0];
+    const sum = (k) => full.reduce((n, m) => n + m[k], 0), span = full.length === 1 ? mon(full[0].month, true) : `${mon(full[0].month, true)} to ${mon(full.at(-1).month, true)}`, big = ks[0]?.total || 1;
+    return [head('Your money', span, addBtn()), el('div', { class: 'grid' },
+      el('div', { class: 'tiles' },
+        tile('In your accounts', known.length ? gbp(known.reduce((n, x) => n + x.b.amount, 0)) : 'Not known', known.length ? `As of ${day(oldest)}${known.length < bal.length ? `. ${bal.length - known.length} account${bal.length - known.length > 1 ? 's don’t' : ' doesn’t'} show a balance` : ''}` : 'These statements don’t show a balance'),
+        tile('Came in', gbp(sum('in'), true), `About ${gbp(sum('in') / full.length, true)} a month`), tile('Went out', gbp(sum('out'), true), `About ${gbp(sum('out') / full.length, true)} a month`)),
+      el('section', { class: 'card s8' }, el('div', { class: 'ch' }, el('h2', {}, 'Each month'), el('div', { class: 'legend' }, el('span', {}, el('i', { style: 'background:var(--in)' }), 'In'), el('span', {}, el('i', { style: 'background:var(--out)' }), 'Out'))), chart(full), el('details', {}, el('summary', {}, 'Show as a table'), table(['Month', 'In', 'Out', 'Kept'], full.map((m) => [mon(m.month, true), gbp(m.in), gbp(m.out), gbp(m.in - m.out)])))),
+      el('section', { class: 'card s4' }, el('div', { class: 'ch' }, el('h2', {}, 'Where it went')), el('div', { class: 'bars' }, ks.slice(0, 8).map((k) => el('button', { onclick: () => { S.kind = k.kind; S.tab = 'payments'; draw(); } }, el('span', {}, k.kind), el('span', { class: 'num' }, gbp(k.total, true)), el('i', { style: `width:${Math.max(1, (k.total / big) * 100)}%` }))))),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Regular payments'), el('button', { class: 'ghost small', onclick: () => go('regular') }, 'See all')), rs.length ? el('div', { class: 'list' }, rs.slice(0, 4).map(regRow)) : el('p', { class: 'muted' }, 'None found yet. I need to see a payment at least three times.')),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Accounts')), el('div', { class: 'list' }, bal.map(({ a, b }) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, a.name), el('small', {}, `${a.list.length} payments, ${day(a.list[0].date)} to ${day(a.list.at(-1).date)}`), !S.example && el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => { for (const t of a.list) t.amount = -t.amount; draw(); }, title: 'Some card statements write spending as a plus' }, 'In and out look swapped?')), el('div', { class: 'r num' }, b ? gbp(b.amount) : 'No balance', b && el('small', {}, day(b.on))))))))];
+  }
+  const regRow = (r) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, r.who), el('small', {}, `Every ${r.every}. Last paid ${day(r.last)}`), r.rose > 0 && el('small', { style: 'color:var(--warn)' }, `▲ Up ${gbp(r.rose)} last time`)), el('div', { class: 'r num' }, gbp(r.amount), el('small', {}, `${gbp(r.yearly, true)} a year`)));
+
+  function regular(list) {
+    if (!list.length) return start();
+    const rs = M.regular([...list]);
+    return [head('Regular payments', rs.length ? `${rs.length} still going, about ${gbp(rs.reduce((n, r) => n + r.yearly, 0), true)} a year` : 'None found yet', addBtn()), el('section', { class: 'card' }, rs.length ? el('div', { class: 'list' }, rs.map(regRow)) : el('p', { class: 'muted' }, 'I look for payments to the same people, a steady time apart, at least three times. Add a longer statement to find more.')), el('p', { class: 'dim', style: 'margin-top:12px' }, 'bMoneyX only shows these. To stop one, tell your bank or the company.')];
+  }
+  function payments(list) {
+    if (!list.length) return start();
+    const box = el('div', { class: 'card', style: 'padding:6px 12px' }), info = el('p', { class: 'muted', style: 'margin:0 0 12px' });
+    const fill = () => {
+      const f = S.find.trim().toLowerCase(), hit = list.filter((t) => (!S.kind || t.kind === S.kind) && (!f || t.who.toLowerCase().includes(f) || t.account.toLowerCase().includes(f) || (Math.abs(t.amount) / 100).toFixed(2).includes(f)));
+      const i = hit.filter((t) => t.amount > 0 && !t.moved).reduce((n, t) => n + t.amount, 0), o = hit.filter((t) => t.amount < 0 && !t.moved).reduce((n, t) => n - t.amount, 0);
+      info.textContent = `${hit.length.toLocaleString('en-GB')} payments. In ${gbp(i)}, out ${gbp(o)}.${hit.length > 300 ? ' Showing the newest 300.' : ''}`;
+      box.replaceChildren(hit.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Payment'), el('th', { class: 'hide-s' }, 'Kind'), el('th', { class: 'hide-s' }, 'Account'), el('th', { class: 'r' }, 'Amount'))), el('tbody', {}, hit.slice(0, 300).map((t) => el('tr', {}, el('td', { class: 'who' }, t.who, el('div', { class: 'dim' }, day(t.date))), el('td', { class: 'hide-s muted' }, t.kind), el('td', { class: 'hide-s muted who' }, t.account), el('td', { class: 'r num' + (t.amount > 0 ? ' plus' : '') }, (t.amount > 0 ? '+' : '') + gbp(t.amount)))))) : el('p', { class: 'muted', style: 'padding:16px 4px' }, 'Nothing matches.'));
+    };
+    const save = () => { const a = el('a', { href: URL.createObjectURL(new Blob([M.toCSV(list)], { type: 'text/csv' })), download: 'bmoneyx-payments.csv' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    fill();
+    return [head('Payments', 'Every account, newest first', el('button', { class: 'ghost', onclick: save }, 'Save as a spreadsheet'), addBtn()), el('div', { class: 'filters' }, el('input', { type: 'search', placeholder: 'Find a shop, person or amount', 'aria-label': 'Find a payment', value: S.find, oninput: (e) => { S.find = e.target.value; fill(); } }), (() => { const s = el('select', { 'aria-label': 'Kind', onchange: (e) => { S.kind = e.target.value; fill(); } }, el('option', { value: '' }, 'All kinds'), [...new Set(list.map((t) => t.kind))].sort().map((k) => el('option', { value: k }, k))); s.value = S.kind; return s; })()), info, box];
+  }
+
+  const EX = () => el('span', { class: 'chip next' }, 'Example');
+  function company() {
+    const soon = (n) => { const d = new Date(Date.now() + n * 864e5); return day(d.toISOString().slice(0, 10)); };
+    const line = (a, b, c) => el('div', { class: 'item' }, el('div', {}, a, el('small', {}, b)), el('div', { class: 'r num' }, c));
+    return [head('Your company', 'How it will look when bSharesX, Companies House and HMRC are joined up'), el('div', { class: 'example' }, el('b', {}, 'Made-up company.'), 'Nothing here is connected yet. It shows what the finished screen brings together.'), el('div', { class: 'grid' },
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'What’s due'), EX()), el('div', { class: 'list' }, line('Confirmation statement', 'Companies House', soon(12)), line('VAT return', 'HMRC, sent from your accounting software', soon(27)), line('Annual accounts', 'Companies House', soon(96)), line('Corporation tax', 'HMRC', soon(131)))),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Who owns it'), EX()), el('div', { class: 'list' }, line('A. Example', '600 shares. Certificate 001', '60%'), line('B. Sample', '250 shares. Certificate 002', '25%'), line('C. Madeup', '150 shares. Certificate 003', '15%')), el('p', { class: 'dim', style: 'margin-top:10px' }, 'From the company’s own register in bSharesX.')),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Does Companies House agree?'), EX()), el('div', { class: 'list' }, line('Shares in issue', 'Your register says 1,000', el('span', { style: 'color:var(--warn)' }, '▲ They show 900')), line('Directors', 'Same in both', '✓ Matches'), line('Registered address', 'Same in both', '✓ Matches')), el('p', { class: 'dim', style: 'margin-top:10px' }, 'Banks check this. Spotting a gap early can save a frozen account.')),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Money, in pounds'), EX()), el('div', { class: 'list' }, line('Bank', 'From your statements', '£8,240.10'), line('BSV held', 'From bWalletX, at that day’s price', '£2,150.00'), line('Paid for shares, not issued yet', 'Kept apart from what you can spend', '£1,500.00'))))];
+  }
+
+  function connections() {
+    const C = (t, chip, cls, p, items, btn) => el('section', { class: 'card' }, el('div', { class: 'ch' }, el('h2', {}, t), el('span', { class: 'chip ' + cls }, chip)), el('p', {}, p), el('ul', {}, items.map((i) => el('li', {}, i))), btn && el('div', {}, btn));
+    const node = (x, y, w, t, sub, on) => [svg('rect', { x: x - w / 2, y: y - 25, width: w, height: 50, rx: 14, fill: on ? '#0f3325' : '#131419', stroke: on ? '#1baf7a' : '#34353c' }), Object.assign(svg('text', { x, y: y - 2 }), { textContent: t }), Object.assign(svg('text', { x, y: y + 15, class: 'sub' }), { textContent: sub })];
+    const slim = innerWidth < 700, VW = slim ? 350 : 720, cx = VW / 2, side = slim ? 82 : 110, cy = slim ? 185 : 130, NW = slim ? 150 : 160;
+    const link = (x, y, on) => svg('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: on ? '#1baf7a' : '#34353c', 'stroke-width': 2 });
+    const at = slim ? [[side, 105], [cx, 32], [VW - side, 105], [side, 265], [cx, 338], [VW - side, 265]] : [[side, 40], [cx, 30], [VW - side, 40], [side, 220], [cx, 232], [VW - side, 220]];
+    const P = [['Your banks', S.accounts.length && !S.example ? 'Statements added' : 'By statement', true], ['bMoneyX', 'You are here', true], ['bSharesX', 'Next', false], ['HMRC', 'Later', false], ['bSheetsX', 'Later', false], ['Companies House', 'Next', false]].map((p, i) => [...at[i], ...p]);
+    const map = svg('svg', { viewBox: `0 0 ${VW} ${slim ? 370 : 264}`, role: 'img', 'aria-label': 'Your bWalletX in the middle, joined to your banks, bMoneyX, bSharesX, Companies House, HMRC and bSheetsX' }, ...P.map((p) => link(p[0], p[1], p[4])), ...P.flatMap((p) => node(p[0], p[1], NW, p[2], p[3], p[4])), svg('rect', { x: cx - 90, y: cy - 32, width: 180, height: 64, rx: 18, fill: '#ffd24d' }), Object.assign(svg('text', { x: cx, y: cy - 2, style: 'fill:#000;font-size:17px' }), { textContent: 'Your bWalletX' }), Object.assign(svg('text', { x: cx, y: cy + 17, class: 'sub', style: 'fill:#3a2f00' }), { textContent: S.wallet ? 'Connected' : 'Your key to all of it' }));
+    return [head('Connections', 'One wallet, and you choose what joins it'), el('div', { class: 'card map' }, map), el('div', { class: 'con' },
+      C('bWalletX', S.wallet ? 'Connected' : 'Works now', 'on', 'Your key to everything here. You connect it once and can disconnect at any time.', ['Connecting shares your wallet’s name and public ID with this page, never your keys', 'Next: keeping your statements encrypted in it', 'Next: showing your BSV and pots beside your pounds']),
+      C('Your banks', 'Works by statement', 'on', 'Add CSV or OFX statements yourself. Nothing is uploaded.', ['Later: a direct link that updates by itself, read only', 'That needs a licensed open banking company, such as Plaid or TrueLayer', 'It could never move your money'], addBtn('ghost small')),
+      C('bSharesX', 'Next', 'next', 'Your company’s own register: who holds what, and what was paid for it.', ['Share money shown apart from spending money', 'Your own holdings beside your savings']),
+      C('Companies House', 'Next', 'next', 'Its public record is free to read by computer.', ['Deadlines, officers and filings', 'Checked against your own register', 'Later: filing share forms from bSharesX, always pressed by a director']),
+      C('HMRC', 'Later', 'wait', 'We’d help you get ready, not file for you.', ['Tax-year totals and a clean export for your accountant', 'Returns still go from HMRC-recognised software, such as Xero or FreeAgent']),
+      C('bSheetsX', 'Later', 'wait', 'The same payments as a live spreadsheet.', ['Until then, save any list here as a spreadsheet']))];
+  }
+
+  const SCREENS = { overview, payments, regular, company, connections };
+  function go(t) { S.tab = t; history.replaceState(null, '', '#' + t); draw(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
+  function draw() {
+    hideTip(); const list = all();
+    for (const b of document.querySelectorAll('.tabs button')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    $('forget').hidden = !S.accounts.length;
+    const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad'), role: n.ok ? 'status' : 'alert' }, n.text))];
+    if (S.example && !['company', 'connections'].includes(S.tab)) top.unshift(el('div', { class: 'example' }, el('b', {}, 'Made-up money.'), 'Have a look round, then try your own.', el('span', { class: 'grow' }), el('button', { class: 'ghost small', onclick: choose }, 'Use my statements')));
+    main.replaceChildren(...top, ...SCREENS[S.tab](list));
+  }
+  document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.notes = []; if (b.dataset.tab === 'payments') S.kind = ''; go(b.dataset.tab); } });
+  for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
+  document.addEventListener('bwalletx:connected', () => { S.wallet = true; if (S.tab === 'connections') draw(); });
+  document.addEventListener('bwalletx:disconnected', () => { S.wallet = false; if (S.tab === 'connections') draw(); });
+  addEventListener('beforeunload', (e) => { if (S.accounts.length && !S.example) e.preventDefault(); });
+  let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
+  if (SCREENS[location.hash.slice(1)]) S.tab = location.hash.slice(1);
+  draw();
+})();
