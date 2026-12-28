@@ -1,7 +1,7 @@
 {
   "name": "bMoneyX",
   "short_name": "bMoneyX",
-  "description": "Your money history, yours. Keep your bank history private in your bWalletX and prove facts without showing your statements.",
+  "description": "See all your bank accounts in one place. Your statements are read on your own device and never uploaded.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",
