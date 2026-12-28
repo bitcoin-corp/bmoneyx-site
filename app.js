@@ -50,8 +50,9 @@
     const pick = el('select', { id: 'which' }, guess === null && el('option', { value: '' }, 'Choose…'), opts.map((a, i) => el('option', { value: String(i) }, a.name)), el('option', { value: 'new' }, opts.length ? 'A different account' : 'A new account'));
     pick.value = q.to ?? (guess === null ? '' : guess === 'new' ? 'new' : String(opts.indexOf(guess)));
     const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
-    // An account whose last statement had to be swapped writes this one the same way.
-    const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; const a = opts[+pick.value]; if (!s.sure && !q.seen && pick.value && a && a.flipped !== !!s.flipped) { q.seen = true; M.flip(s); again(); } }; pick.addEventListener('change', ready); ready();
+    // An account whose last statement had to be swapped writes this one the same way. Until the person presses Swap, the direction follows
+    // whichever account is chosen, and goes back to the file's own for any other choice.
+    const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; const a = pick.value ? opts[+pick.value] : null; if (!s.sure && !q.seen && !!(a && a.flipped) !== !!s.flipped) { M.flip(s); draw(); $('which').focus(); } }; pick.addEventListener('change', ready); ready();
     const big = [...s.list].sort((x, y) => Math.abs(y.amount) - Math.abs(x.amount)).slice(0, 3);
     return el('section', { class: 'card ask', 'aria-labelledby': 'askh' }, el('h1', { id: 'askh' }, 'Check this one first'), S.ask.length > 1 && el('p', { class: 'dim' }, `${S.ask.length} left to check`), el('p', { class: 'muted who' }, `${q.file}: ${plural(s.list.length, 'payment')}, ${day(s.seg.from)} to ${day(s.seg.to)}`),
       el('div', { class: 'two' }, el('div', {}, el('small', {}, 'Came in'), el('strong', { class: 'num' }, gbp(sum(1)))), el('div', {}, el('small', {}, 'Went out'), el('strong', { class: 'num' }, gbp(sum(-1))))),
@@ -168,7 +169,7 @@
   function draw() {
     hideTip(); const list = all();
     for (const b of document.querySelectorAll('.tabs button')) { b.disabled = S.ask.length > 0; if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-    $('forget').hidden = !S.accounts.length && !S.ask.length;
+    $('forget').hidden = !S.accounts.length && !S.ask.length && !S.left.length;
     const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad') }, n.text))];
     if (!['company', 'connections'].includes(S.tab)) for (const d of doubts()) top.push(el('div', { class: 'msg bad' }, d));
     const said = top.map((n) => n.textContent).join(' '); if ($('say').textContent !== said) $('say').textContent = said;
