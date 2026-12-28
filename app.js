@@ -2,7 +2,7 @@
   'use strict';
   const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
   /** Everything lives here, in this tab. Nothing is stored and nothing is sent. */
-  const S = { tab: 'overview', accounts: [], example: false, notes: [], ask: [], find: '', kind: '', wallet: false };
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -18,14 +18,15 @@
   let fileNo = 0;
   async function take(files) {
     if (S.example) { S.accounts = []; S.example = false; }
-    S.notes = [];
+    S.notes = []; for (const q of S.ask) q.to = null;
     for (const f of files) {
       try {
         if (f.size > M.MAX_BYTES) throw new Error('That file is over 10 MB. Try one year at a time.');
         const r = M.read(M.decode(await f.arrayBuffer())), from = ++fileNo, base = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Account';
-        if (r.skipped) S.notes.push({ ok: false, text: `${f.name}: I left out ${plural(r.skipped, 'line')} I couldn’t read for certain, so the totals may be short.` });
+        const left = (text) => { if (!S.left.some((x) => x.text === text)) S.left.push({ from, text }); };
+        if (r.skipped) left( `${f.name}: I left out ${plural(r.skipped, 'line')} I couldn’t read for certain, so the totals may be short.`);
         if (r.failed) S.notes.push({ ok: true, text: `${f.name}: I left out ${plural(r.failed, 'payment')} that didn’t go through.` });
-        if (r.foreign.length) S.notes.push({ ok: false, text: `${f.name}: I left out the money in ${[...new Set(r.foreign)].join(' and ')}. I can only add up pounds for now.` });
+        if (r.foreign.length) left( `${f.name}: I left out the money in ${[...new Set(r.foreign)].join(' and ')}. I can only add up pounds for now.`);
         r.statements.forEach((s, i) => S.ask.push({ s, from, file: f.name, to: null, name: s.label ? s.label.slice(0, 40) : s.id.length >= 6 ? `Account ending ${s.id.slice(-4)}` : r.statements.length > 1 ? `${base} ${i + 1}` : base }));
       } catch (e) { S.notes.push({ ok: false, text: `${f.name}: ${e.message}` }); }
     }
@@ -45,28 +46,30 @@
   function settle() { for (let i = 0; i < S.ask.length;) { const q = S.ask[i], to = q.s.sure ? owner(q) : null; if (to) { S.ask.splice(i, 1); put(q, to); } else i++; } }
   function question() {
     const q = S.ask[0], s = q.s, sum = (k) => s.list.reduce((n, t) => n + (k * t.amount > 0 ? k * t.amount : 0), 0), guess = owner(q), opts = S.accounts.filter((a) => !a.files.has(q.from));
+    const again = () => { draw(); main.focus({ preventScroll: true }); };
     const pick = el('select', { id: 'which' }, guess === null && el('option', { value: '' }, 'Choose…'), opts.map((a, i) => el('option', { value: String(i) }, a.name)), el('option', { value: 'new' }, opts.length ? 'A different account' : 'A new account'));
     pick.value = q.to ?? (guess === null ? '' : guess === 'new' ? 'new' : String(opts.indexOf(guess)));
     const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
-    const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; }; pick.addEventListener('change', ready); ready();
+    // An account whose last statement had to be swapped writes this one the same way.
+    const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; const a = opts[+pick.value]; if (!s.sure && !q.seen && pick.value && a && a.flipped !== !!s.flipped) { q.seen = true; M.flip(s); again(); } }; pick.addEventListener('change', ready); ready();
     const big = [...s.list].sort((x, y) => Math.abs(y.amount) - Math.abs(x.amount)).slice(0, 3);
-    return el('section', { class: 'card ask', 'aria-labelledby': 'askh' }, el('h1', { id: 'askh' }, 'Check this one first'), el('p', { class: 'muted who' }, `${q.file}: ${plural(s.list.length, 'payment')}, ${day(s.seg.from)} to ${day(s.seg.to)}`),
+    return el('section', { class: 'card ask', 'aria-labelledby': 'askh' }, el('h1', { id: 'askh' }, 'Check this one first'), S.ask.length > 1 && el('p', { class: 'dim' }, `${S.ask.length} left to check`), el('p', { class: 'muted who' }, `${q.file}: ${plural(s.list.length, 'payment')}, ${day(s.seg.from)} to ${day(s.seg.to)}`),
       el('div', { class: 'two' }, el('div', {}, el('small', {}, 'Came in'), el('strong', { class: 'num' }, gbp(sum(1)))), el('div', {}, el('small', {}, 'Went out'), el('strong', { class: 'num' }, gbp(sum(-1))))),
       el('ul', { class: 'who' }, big.map((t) => el('li', {}, `${t.who}: ${gbp(Math.abs(t.amount))} ${t.amount > 0 ? 'in' : 'out'}`))),
       !s.sure && el('p', {}, 'Is that the right way round? Card statements often show spending as a plus. If so, swap them.'),
-      el('button', { class: 'ghost', onclick: () => { M.flip(s); draw(); } }, 'Swap in and out'),
+      el('button', { class: 'ghost', onclick: () => { q.seen = true; M.flip(s); again(); } }, 'Swap in and out'),
       el('label', { for: 'which' }, 'Which account is it?'), pick, el('p', { class: 'dim' }, 'A new month from an account you’ve already added belongs to that account.'),
-      el('div', { class: 'row2' }, add, el('button', { class: 'ghost', style: 'height:52px', onclick: () => { S.ask.shift(); draw(); } }, 'Leave it out')));
+      el('div', { class: 'row2' }, add, el('button', { class: 'ghost', style: 'height:52px', onclick: () => { S.ask.shift(); if (!S.ask.some((x) => x.from === q.from) && !S.accounts.some((a) => a.files.has(q.from))) S.left = S.left.filter((x) => x.from !== q.from); again(); } }, 'Leave it out')));
   }
   /** What the statements themselves say is wrong. Said wherever the totals are. */
   function doubts() {
-    const out = [];
-    for (const a of S.accounts) { const g = M.gap(a); if (a.broken) out.push(`${a.name}: the balances in this statement don’t match its payments, so its totals may be wrong.`); else if (g) out.push(`${a.name}: these statements don’t join up. They are ${gbp(Math.abs(g))} apart, so some payments are missing or counted twice. Is there a statement in between?`); }
+    const out = S.left.map((x) => x.text);
+    for (const a of S.accounts) { const g = M.gap(a); if (g === null && a.segs.length > 1) out.push(`${a.name}: I can’t check that these statements join up, because they don’t all show a balance after each payment. Look out for a missing month or a payment counted twice.`); if (a.broken) out.push(`${a.name}: the balances in this statement don’t match its payments, so its totals may be wrong.`); else if (g) out.push(`${a.name}: these statements don’t join up. They are ${gbp(Math.abs(g))} apart, so some payments are missing or counted twice. Is there a statement in between?`); }
     return out;
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
-  const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.example = true; S.notes = []; draw(); };
-  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+  const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
+  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
 
   const tip = $('tip');
   const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
@@ -164,7 +167,7 @@
   function go(t) { S.tab = t; history.replaceState(null, '', '#' + t); draw(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
   function draw() {
     hideTip(); const list = all();
-    for (const b of document.querySelectorAll('.tabs button')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    for (const b of document.querySelectorAll('.tabs button')) { b.disabled = S.ask.length > 0; if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     $('forget').hidden = !S.accounts.length && !S.ask.length;
     const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad') }, n.text))];
     if (!['company', 'connections'].includes(S.tab)) for (const d of doubts()) top.push(el('div', { class: 'msg bad' }, d));

@@ -16,7 +16,7 @@
     const rows = []; let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
-      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else { q = false; if (/\n\s*"?\d{1,4}[-/. ][\dA-Za-z]{1,3}[-/. ]\d/.test(cell)) throw new Error(UNCLOSED); } } else cell += c; }
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else { q = false; if (/\n\s*\d{1,4}[-/. ][\dA-Za-z]{1,9}[-/. ]\d{2,4}\s*[,;\t]/.test(cell)) throw new Error(UNCLOSED); } } else cell += c; }
       else if (c === '"' && !cell.trim()) { q = true; cell = ''; }
       else if (c === sep) { row.push(cell.trim()); cell = ''; }
       else if (c === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; if (rows.length > MAX_ROWS + 50) throw new Error('That file is too long. Try one year at a time.'); }
@@ -115,7 +115,7 @@
     // HSBC gives no headings: just a date, who it was, and the amount.
     if (!c && rows.length && rows.every((r) => r.length === 3 && date(r[0]) && pence(r[2]) !== null)) { c = columns(['Date', 'Description', 'Amount']); at = -1; }
     if (!c) throw new Error('I couldn’t find the date and amount columns in that file. Is it a statement in CSV form?');
-    const cell = (r, k) => (c[k] >= 0 ? r[c[k]] || '' : ''), body = rows.slice(at + 1), heading = at >= 0 && c.amount >= 0 ? moneyOf(rows[at][c.amount]) : '';
+    const cell = (r, k) => (c[k] >= 0 ? r[c[k]] || '' : ''), body = rows.slice(at + 1), heading = at >= 0 ? moneyOf(['amount', 'out', 'in'].map((k) => (c[k] >= 0 ? rows[at][c[k]] : '')).join(' ')) : '';
     // Day first, unless the file itself shows otherwise: one place always 12 or less, the other not.
     const parts = body.map((r) => /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(cell(r, 'date'))).filter(Boolean);
     const monthFirst = parts.some((p) => +p[2] > 12) && !parts.some((p) => +p[1] > 12);
@@ -142,7 +142,7 @@
     const all = [...groups.values()]; if (!all.length) throw new Error('I found the columns, but no payments I could read.');
     const twoColumns = c.amount < 0 && c.out >= 0 && c.in >= 0;
     // One column of amounts with as many pluses as minuses could be a card, where a plus is spending. Then the person is asked.
-    return { skipped, failed, foreign: all.filter((g) => g.money !== 'GBP').map((g) => g.money), statements: all.filter((g) => g.money === 'GBP').map((g) => statement({ ...g, sure: twoColumns || byDir || byCR || g.list.filter((t) => t.amount < 0).length > g.list.length / 2 })) };
+    return { skipped, failed, foreign: all.filter((g) => g.money !== 'GBP').map((g) => g.money), statements: all.filter((g) => g.money === 'GBP').map((g) => statement({ ...g, sure: twoColumns || byDir || byCR || (g.list.filter((t) => t.amount < 0).length > g.list.length / 2 && (g.list.length > 4 || g.list.some((t) => t.balance !== null))) })) };
   }
 
   function fromOFX(text) {
@@ -190,13 +190,14 @@
     const neg = (n) => (n ? -n : n);
     for (const t of x.list) { t.amount = neg(t.amount); t.balance = neg(t.balance); }
     for (const s of x.segs || [x.seg]) { s.open = neg(s.open); s.close = neg(s.close); }
+    x.flipped = !x.flipped;
     return x;
   }
 
   /** The same account by its number. A short or hidden number (****1234) proves nothing. */
   const sameNumber = (a, b) => { const [s, l] = a.length < b.length ? [a, b] : [b, a]; return s.length >= 6 && (s === l || (s.length >= 8 && l.endsWith(s))); };
 
-  const account = (name, s) => ({ name, id: s.id || '', list: s.list, segs: [s.seg], broken: !!s.broken });
+  const account = (name, s) => ({ name, id: s.id || '', list: s.list, segs: [s.seg], broken: !!s.broken, flipped: !!s.flipped });
   const strict = (t) => [t.date, t.amount, t.who.toLowerCase(), t.balance ?? ''].join('|'), loose = (t) => t.date + '|' + t.amount;
   function pair(have, more, key) { const left = new Map(); for (const t of have) left.set(key(t), (left.get(key(t)) || 0) + 1); return more.filter((t) => { const k = key(t), n = left.get(k) || 0; if (n) left.set(k, n - 1); return !n; }); }
   /** Is this statement, line for line, already in the account? */
@@ -206,6 +207,7 @@
    * each file words it. Two alike in ONE file are two.
    */
   function join(acc, s) {
+    if (already(acc, s)) return { added: 0, same: s.list.length };
     const fresh = pair(acc.list, s.list, loose), all = acc.list.concat(fresh).map((t, i) => [t, i]);
     all.sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : a[1] - b[1]));
     acc.list = all.map((x) => x[0]); acc.segs.push(s.seg); acc.id = acc.id || s.id; acc.broken = acc.broken || s.broken;
@@ -218,8 +220,14 @@
     const outs = acc.segs.filter((s) => s.from === first).flatMap((a) => acc.segs.filter((s) => s.to === last).map((z) => z.close - a.open - sum));
     return outs.reduce((m, n) => (Math.abs(n) < Math.abs(m) ? n : m));
   }
-  /** The newest balance the statements themselves give, with its date; null when they give none. */
-  function balance(acc) { const s = acc.segs.filter((x) => x.close !== null).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0))[0]; return s ? { amount: s.close, on: s.on } : null; }
+  /** The newest balance the statements themselves give, with its date; null when they give none. Two for one day: the one the payments lead to. */
+  function balance(acc) {
+    const has = acc.segs.filter((x) => x.close !== null); if (!has.length) return null;
+    const on = has.reduce((m, x) => (x.on > m ? x.on : m), has[0].on), last = has.filter((x) => x.on === on), first = [...acc.segs].sort((p, q) => (p.from < q.from ? -1 : p.from > q.from ? 1 : 0))[0];
+    const off = (x) => Math.abs(x.close - first.open - acc.list.reduce((n, t) => n + t.amount, 0));
+    const s = first.open === null ? last[last.length - 1] : last.reduce((m, x) => (off(x) <= off(m) ? x : m));
+    return { amount: s.close, on };
+  }
 
   const KINDS = [
     ['Rent and mortgage', /\b(rent|mortgage|lettings?|landlord|estate agents?|openrent)\b/i],

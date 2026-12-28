@@ -105,3 +105,9 @@ test('the export can’t run a formula in a spreadsheet', () => {
   for (const bad of ['Shop;=1+1', 'Shop; =1+1', 'Shop\t=1+1', 'Shop\r\n=1+1', ' =1+1', '+1', '-1', 'a|=1', 'Shop;"=1+1;x', 'Shop;" =1+1;x', '"=1+1', '\u00a0=1']) assert.doesNotMatch(out(bad).replace(/,-1\.05\n?$/, ''), /(^|[;,|\t\r\n"])\s*[=+\-@]/, bad);
   assert.match(out('M&S - London'), /"M&S - London"/);
 });
+test('two downloads on one day: the balance the payments lead to', () => {
+  for (const flipOrder of [false, true]) { const am = read(H + '01/03/2026,A,100,100\n01/03/2026,B,-10,90\n').s, pm = read(H + '01/03/2026,A,100,100\n01/03/2026,B,-10,90\n01/03/2026,C,-10,80\n').s; const a = M.account('A', flipOrder ? pm : am); M.join(a, flipOrder ? am : pm); assert.equal(M.balance(a).amount, 8000); assert.equal(M.gap(a), 0); }
+});
+test('a phone number in a quoted field isn’t a new line', () => assert.equal(read('Date,Description,Amount\n01/03/2026,"SHOP\n0800 505 555",-1\n').list[0].who, 'SHOP 0800 505 555'));
+test('a euro heading on paid in and paid out', () => assert.deepEqual(M.read('Date,Description,Paid out (€),Paid in (€)\n01/03/2026,A,5.00,\n').foreign, ['EUR']));
+test('a tiny card file is asked about', () => assert.equal(read('Date,Description,Amount\n01/03/2026,SHOP,20\n02/03/2026,PAID,-10\n03/03/2026,PAID,-10\n').s.sure, false));
