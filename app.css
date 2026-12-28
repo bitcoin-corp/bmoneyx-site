@@ -48,3 +48,4 @@ main{padding:18px 14px 96px}.s4,.s5,.s6,.s7,.s8{grid-column:span 12}.grid{gap:12
 button.ghost.small{white-space:normal}
 @media(max-width:380px){.top{gap:8px;padding:0 10px}.top .brand{font-size:17px}.top .small{padding:0 10px}.bwxc{padding:0 10px!important;font-size:13px!important}.ask{padding:16px}.ask .two strong{font-size:19px}.tabs button{font-size:10.5px}}
 .tabs button:disabled{opacity:.4;cursor:default}
+.keep{border-style:solid;border-color:var(--edge)}

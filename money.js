@@ -197,7 +197,7 @@
   /** The same account by its number. A short or hidden number (****1234) proves nothing. */
   const sameNumber = (a, b) => { const [s, l] = a.length < b.length ? [a, b] : [b, a]; return s.length >= 6 && (s === l || (s.length >= 8 && l.endsWith(s))); };
 
-  const account = (name, s) => ({ name, id: s.id || '', list: s.list, segs: [s.seg], broken: !!s.broken, flipped: !!s.flipped });
+  const account = (name, s) => ({ name, id: s.id || '', list: s.list, segs: s.segs || [s.seg], broken: !!s.broken, flipped: !!s.flipped });
   const strict = (t) => [t.date, t.amount, t.who.toLowerCase(), t.balance ?? ''].join('|'), loose = (t) => t.date + '|' + t.amount;
   function pair(have, more, key) { const left = new Map(); for (const t of have) left.set(key(t), (left.get(key(t)) || 0) + 1); return more.filter((t) => { const k = key(t), n = left.get(k) || 0; if (n) left.set(k, n - 1); return !n; }); }
   /** Is this statement, line for line, already in the account? */
@@ -210,7 +210,7 @@
     if (already(acc, s)) return { added: 0, same: s.list.length };
     const fresh = pair(acc.list, s.list, loose), all = acc.list.concat(fresh).map((t, i) => [t, i]);
     all.sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : a[1] - b[1]));
-    acc.list = all.map((x) => x[0]); acc.segs.push(s.seg); acc.id = acc.id || s.id; acc.broken = acc.broken || s.broken;
+    acc.list = all.map((x) => x[0]); acc.segs.push(...(s.segs || [s.seg])); acc.id = acc.id || s.id; acc.broken = acc.broken || s.broken;
     return { added: fresh.length, same: s.list.length - fresh.length };
   }
   /** Start, plus every payment, should be the end. → how far out it is, 0 when it's right, null when the statements don't give enough to tell. */

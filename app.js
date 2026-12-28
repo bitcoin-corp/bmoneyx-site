@@ -1,8 +1,8 @@
 (() => {
   'use strict';
   const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
-  /** Everything lives here, in this tab. Nothing is stored and nothing is sent. */
-  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false };
+  /** Everything lives here, in this tab. Nothing is sent, and nothing is stored unless the person asks (keep.js). */
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '' };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -30,7 +30,7 @@
         r.statements.forEach((s, i) => S.ask.push({ s, from, file: f.name, to: null, name: s.label ? s.label.slice(0, 40) : s.id.length >= 6 ? `Account ending ${s.id.slice(-4)}` : r.statements.length > 1 ? `${base} ${i + 1}` : base }));
       } catch (e) { S.notes.push({ ok: false, text: `${f.name}: ${e.message}` }); }
     }
-    settle(); if (S.accounts.length && !S.ask.length) S.tab = 'overview'; draw(); main.focus({ preventScroll: true });
+    settle(); save(); if (S.accounts.length && !S.ask.length) S.tab = 'overview'; draw(); main.focus({ preventScroll: true });
   }
   /** Which account a statement is for: that account, 'new', or null when only the person can say. */
   function owner(q) {
@@ -49,7 +49,7 @@
     const again = () => { draw(); main.focus({ preventScroll: true }); };
     const pick = el('select', { id: 'which' }, guess === null && el('option', { value: '' }, 'Choose…'), opts.map((a, i) => el('option', { value: String(i) }, a.name)), el('option', { value: 'new' }, opts.length ? 'A different account' : 'A new account'));
     pick.value = q.to ?? (guess === null ? '' : guess === 'new' ? 'new' : String(opts.indexOf(guess)));
-    const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
+    const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); save(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
     // An account whose last statement had to be swapped writes this one the same way. Until the person presses Swap, the direction follows
     // whichever account is chosen, and goes back to the file's own for any other choice.
     const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; const a = pick.value ? opts[+pick.value] : null; if (!s.sure && !q.seen && !!(a && a.flipped) !== !!s.flipped) { M.flip(s); draw(); $('which').focus(); } }; pick.addEventListener('change', ready); ready();
@@ -68,9 +68,35 @@
     for (const a of S.accounts) { const g = M.gap(a); if (g === null && a.segs.length > 1) out.push(`${a.name}: I can’t check that these statements join up, because they don’t all show a balance after each payment. Look out for a missing month or a payment counted twice.`); if (a.broken) out.push(`${a.name}: the balances in this statement don’t match its payments, so its totals may be wrong.`); else if (g) out.push(`${a.name}: these statements don’t join up. They are ${gbp(Math.abs(g))} apart, so some payments are missing or counted twice. Is there a statement in between?`); }
     return out;
   }
+  /** Keeping statements, only when the person asks. `saved`: there is a locked copy here. `kept`: what to say about it. */
+  const keeping = () => !!(S.lock && S.lock.on()) && !S.example;
+  const pack = () => ({ accounts: S.accounts.map((a) => ({ ...a, files: [...a.files] })), left: S.left });
+  const unpack = (d) => { S.accounts = d.accounts.map((a) => ({ ...a, files: new Set(a.files) })); S.left = d.left || []; fileNo = Math.max(0, ...S.accounts.flatMap((a) => [...a.files]), ...S.left.map((x) => x.from)); };
+  const plainly = (e) => (e && e.message === 'CHANGED' ? 'Another tab has saved since, so this one didn’t save over it. Reload to see the newest.' : e && e.name === 'QuotaExceededError' ? 'This device has no room left, so it didn’t save.' : 'Your wallet didn’t say yes, or didn’t answer, so nothing changed.');
+  async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = true; S.kept = ''; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
+  async function keep() { const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { S.kept = plainly(e); } draw(); }
+  async function unlock() {
+    const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw();
+    try { const d = await l.open(); if (S.lock !== l) return; const here = S.example ? [] : S.accounts; S.example = false; S.kept = '';
+      if (d) { const mine = here.map((a) => ({ ...a })), left = S.left; unpack(d); // What was added before opening goes back through the same questions.
+        for (const a of mine) S.ask.push({ s: { id: a.id, label: '', list: a.list, sure: true, broken: a.broken, flipped: a.flipped, segs: a.segs, seg: { from: a.list[0].date, to: a.list.at(-1).date } }, from: ++fileNo, file: a.name, to: null, name: a.name });
+        for (const x of left) if (!S.left.some((y) => y.text === x.text)) S.left.push(x); settle(); if (mine.length) await save(); }
+    } catch (e) { S.kept = e && e.name === 'OperationError' ? 'That copy can’t be opened with this wallet.' : plainly(e); }
+    draw();
+  }
+  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.kept = 'The kept copy is deleted. What’s on this screen goes when you close it.'; } catch { S.kept = 'It couldn’t be deleted. Try again.'; } draw(); }
+  function keeper() {
+    if (S.ask.length) return null; const b = (t, f, cls = 'ghost small') => el('button', { class: cls, onclick: f }, t), box = (t, ...k) => el('div', { class: 'example keep' }, el('span', {}, t), el('span', { class: 'grow' }), ...k), busy = S.kept.startsWith('Approve');
+    if (busy) return box(S.kept);
+    if (S.lock && S.saved && !S.lock.on()) return box(S.kept || 'You have statements kept on this device, locked with your bWalletX.', b('Open them', unlock));
+    if (keeping() && S.accounts.length) return box(S.kept || 'Kept on this device, and only your bWalletX can open them.', b(S.sure ? 'Yes, delete the kept copy' : 'Stop keeping', drop), S.sure && b('No', () => { S.sure = false; draw(); }));
+    if (S.lock && S.accounts.length && !S.example) return box(S.kept || 'These go when you close the tab. Keep them here, locked so only your bWalletX can open them?', b('Keep them', keep));
+    if (!S.lock && S.accounts.length && !S.example) return box('These go when you close the tab. Connect your bWalletX to keep them.');
+    return S.kept ? box(S.kept) : null;
+  }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
   const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
-  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); });
 
   const tip = $('tip');
   const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
@@ -99,7 +125,7 @@
   function start() {
     const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from your banks and cards. They are read right here on your device and never uploaded.'),
       el('div', { class: 'row2' }, el('button', { class: 'b-button', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', style: 'height:52px', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
-    return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'In this preview nothing is kept. Keeping it encrypted in your bWalletX comes next.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
+    return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'Unless you ask us to keep them. Then they stay on this device, locked so only your bWalletX can open them.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
   }
 
   function overview(list) {
@@ -113,7 +139,7 @@
       el('section', { class: 'card s8' }, el('div', { class: 'ch' }, el('h2', {}, 'Each month'), el('div', { class: 'legend' }, el('span', {}, el('i', { style: 'background:var(--in)' }), 'In'), el('span', {}, el('i', { style: 'background:var(--out)' }), 'Out'))), chart(full), el('details', {}, el('summary', {}, 'Show as a table'), table(['Month', 'In', 'Out', 'Kept'], full.map((m) => [mon(m.month, true), gbp(m.in), gbp(m.out), gbp(m.in - m.out)])))),
       el('section', { class: 'card s4' }, el('div', { class: 'ch' }, el('h2', {}, 'Where it went')), el('div', { class: 'bars' }, ks.slice(0, 8).map((k) => el('button', { onclick: () => { S.kind = k.kind; S.tab = 'payments'; draw(); } }, el('span', {}, k.kind), el('span', { class: 'num' }, gbp(k.total, true)), el('i', { style: `width:${Math.max(1, (k.total / big) * 100)}%` }))))),
       el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Regular payments'), el('button', { class: 'ghost small', onclick: () => go('regular') }, 'See all')), rs.length ? el('div', { class: 'list' }, rs.slice(0, 4).map(regRow)) : el('p', { class: 'muted' }, 'None found yet. I need to see a payment at least three times.')),
-      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Accounts')), el('div', { class: 'list' }, bal.map(({ a, b }) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, a.name), el('small', {}, `${a.list.length} payments, ${day(a.list[0].date)} to ${day(a.list.at(-1).date)}`), !S.example && el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => { M.flip(a); draw(); }, title: 'Some card statements write spending as a plus' }, 'In and out look swapped?')), el('div', { class: 'r num' }, b ? gbp(b.amount) : 'No balance', b && el('small', {}, day(b.on))))))))];
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Accounts')), el('div', { class: 'list' }, bal.map(({ a, b }) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, a.name), el('small', {}, `${a.list.length} payments, ${day(a.list[0].date)} to ${day(a.list.at(-1).date)}`), !S.example && el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => { M.flip(a); save(); draw(); }, title: 'Some card statements write spending as a plus' }, 'In and out look swapped?')), el('div', { class: 'r num' }, b ? gbp(b.amount) : 'No balance', b && el('small', {}, day(b.on))))))))];
   }
   const regRow = (r) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, r.who), el('small', {}, `Every ${r.every}. Last paid ${day(r.last)}`), r.rose > 0 && el('small', { style: 'color:var(--warn)' }, `▲ Up ${gbp(r.rose)} last time`)), el('div', { class: 'r num' }, gbp(r.amount), el('small', {}, `${gbp(r.yearly, true)} a year`)));
 
@@ -156,7 +182,7 @@
     const P = [['Your banks', S.accounts.length && !S.example ? 'Statements added' : 'By statement', true], ['bMoneyX', 'You are here', true], ['bSharesX', 'Next', false], ['HMRC', 'Later', false], ['bSheetsX', 'Later', false], ['Companies House', 'Next', false]].map((p, i) => [...at[i], ...p]);
     const map = svg('svg', { viewBox: `0 0 ${VW} ${slim ? 370 : 264}`, role: 'img', 'aria-label': 'Your bWalletX in the middle, joined to your banks, bMoneyX, bSharesX, Companies House, HMRC and bSheetsX' }, ...P.map((p) => link(p[0], p[1], p[4])), ...P.flatMap((p) => node(p[0], p[1], NW, p[2], p[3], p[4])), svg('rect', { x: cx - 90, y: cy - 32, width: 180, height: 64, rx: 18, fill: '#ffd24d' }), Object.assign(svg('text', { x: cx, y: cy - 2, style: 'fill:#000;font-size:17px' }), { textContent: 'Your bWalletX' }), Object.assign(svg('text', { x: cx, y: cy + 17, class: 'sub', style: 'fill:#3a2f00' }), { textContent: S.wallet ? 'Connected' : 'Your key to all of it' }));
     return [head('Connections', 'One wallet, and you choose what joins it'), el('div', { class: 'card map' }, map), el('div', { class: 'con' },
-      C('bWalletX', S.wallet ? 'Connected' : 'Works now', 'on', 'Your key to everything here. You connect it once and can disconnect at any time.', ['Connecting shares your wallet’s name and public ID with this page, never your keys', 'Next: keeping your statements encrypted in it', 'Next: showing your BSV and pots beside your pounds']),
+      C('bWalletX', S.wallet ? 'Connected' : 'Works now', 'on', 'Your key to everything here. You connect it once and can disconnect at any time.', ['Connecting shares your wallet’s name and public ID with this page, never your keys', 'Keeps your statements on this device, if you ask, locked so only your wallet can open them', 'Next: showing your BSV and pots beside your pounds']),
       C('Your banks', 'Works by statement', 'on', 'Add CSV or OFX statements yourself. Nothing is uploaded.', ['Later: a direct link that updates by itself, read only', 'That needs a licensed open banking company, such as Plaid or TrueLayer', 'It could never move your money'], addBtn('ghost small')),
       C('bSharesX', 'Next', 'next', 'Your company’s own register: who holds what, and what was paid for it.', ['Share money shown apart from spending money', 'Your own holdings beside your savings']),
       C('Companies House', 'Next', 'next', 'Its public record is free to read by computer.', ['Deadlines, officers and filings', 'Checked against your own register', 'Later: filing share forms from bSharesX, always pressed by a director']),
@@ -172,16 +198,21 @@
     $('forget').hidden = !S.accounts.length && !S.ask.length && !S.left.length;
     const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad') }, n.text))];
     if (!['company', 'connections'].includes(S.tab)) for (const d of doubts()) top.push(el('div', { class: 'msg bad' }, d));
-    const said = top.map((n) => n.textContent).join(' '); if ($('say').textContent !== said) $('say').textContent = said;
+    if (!['company', 'connections'].includes(S.tab)) top.push(keeper());
+    for (let i = top.length; i--;) if (!top[i]) top.splice(i, 1);
+    const said = top.filter((n) => n.classList.contains('msg')).map((n) => n.textContent).join(' '); if ($('say').textContent !== said) $('say').textContent = said;
     if (S.ask.length) { main.replaceChildren(...top, question()); return; }
     if (S.example && !['company', 'connections'].includes(S.tab)) top.unshift(el('div', { class: 'example' }, el('b', {}, 'Made-up money.'), 'Have a look round, then try your own.', el('span', { class: 'grow' }), el('button', { class: 'ghost small', onclick: choose }, 'Use my statements')));
     main.replaceChildren(...top, ...SCREENS[S.tab](list));
   }
   document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.notes = []; if (b.dataset.tab === 'payments') S.kind = ''; go(b.dataset.tab); } });
   for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
-  document.addEventListener('bwalletx:connected', () => { S.wallet = true; if (S.tab === 'connections') draw(); });
-  document.addEventListener('bwalletx:disconnected', () => { S.wallet = false; if (S.tab === 'connections') draw(); });
-  addEventListener('beforeunload', (e) => { if ((S.accounts.length || S.ask.length) && !S.example) e.preventDefault(); });
+  /** A fresh lock for the wallet that's connected: what is kept stays kept, and has to be opened again. */
+  async function relock() { const w = S.wallet; S.lock = null; S.saved = false; if (!w || !w.wallet) return; let has = false; try { has = await Keep.has(w.identityKey); } catch { return; } if (S.wallet !== w) return; S.lock = Keep.lock(w.wallet, w.identityKey); S.saved = has; draw(); }
+  document.addEventListener('bwalletx:connected', (e) => { S.wallet = e.detail || {}; relock(); draw(); });
+  // Disconnecting takes kept statements off the screen. The locked copy stays.
+  document.addEventListener('bwalletx:disconnected', () => { if (keeping() && !S.kept) { S.accounts = []; S.ask = []; S.left = []; S.notes = []; } S.wallet = false; S.lock = null; S.saved = false; S.kept = ''; S.sure = false; draw(); });
+  addEventListener('beforeunload', (e) => { if ((S.ask.length || (S.accounts.length && !(keeping() && !S.kept))) && !S.example) e.preventDefault(); });
   let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
   if (SCREENS[location.hash.slice(1)]) S.tab = location.hash.slice(1);
   draw();
