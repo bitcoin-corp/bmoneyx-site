@@ -12,5 +12,6 @@ window.bMoneyExample = () => {
     add(cur, day(26), -20000, 'TO SAVINGS'); add(sav, day(26), 20000, 'FROM CURRENT'); add(sav, day(27), 900 + rnd() * 500, 'INTEREST'); add(cur, day(27), 265000 + (m < 5 ? 12000 : 0), 'EXAMPLE LTD SALARY');
   }
   const run = (l, b) => { l.sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)); for (const t of l) t.balance = b += t.amount; return l; };
-  return [{ name: 'Current account', list: run(cur, 184000) }, { name: 'Savings', list: run(sav, 520000) }];
+  const M = window.Money, one = (name, list) => M.account(name, M.statement({ list, sure: true }));
+  return [one('Current account', run(cur, 184000)), one('Savings', run(sav, 520000))];
 };

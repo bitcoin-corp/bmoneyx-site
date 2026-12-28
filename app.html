@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://bwalletx.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://bwalletx.com https://chat.bwalletx.com; connect-src https://pay.bwallet.space wss://relay.bwallet.space; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Your money · bMoneyX</title>
 <meta name="description" content="Drop in your bank statements and see your money in one place. They are read on your device and never uploaded.">
@@ -31,6 +33,7 @@
   </nav>
   <main id="main" tabindex="-1"></main>
 </div>
+<div id="say" class="sr" role="status"></div>
 <div id="tip" role="status" hidden></div>
 <input type="file" id="file" accept=".csv,.ofx,.qfx,.txt,text/csv" multiple hidden>
 <noscript><p style="padding:24px">This page needs JavaScript, because it reads your statements here on your device.</p></noscript>

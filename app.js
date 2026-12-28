@@ -2,7 +2,7 @@
   'use strict';
   const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
   /** Everything lives here, in this tab. Nothing is stored and nothing is sent. */
-  const S = { tab: 'overview', accounts: [], example: false, notes: [], find: '', kind: '', wallet: false };
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], ask: [], find: '', kind: '', wallet: false };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -13,27 +13,60 @@
   const choose = () => file.click();
   const addBtn = (cls = 'ghost') => el('button', { class: cls, onclick: choose }, 'Add a statement');
 
+  const plural = (n, one) => `${n.toLocaleString('en-GB')} ${one}${n === 1 ? '' : 's'}`;
+  const freeName = (base) => { let name = base, n = 2; while (S.accounts.some((a) => a.name === name)) name = `${base} ${n++}`; return name; };
+  let fileNo = 0;
   async function take(files) {
     if (S.example) { S.accounts = []; S.example = false; }
     S.notes = [];
     for (const f of files) {
       try {
         if (f.size > M.MAX_BYTES) throw new Error('That file is over 10 MB. Try one year at a time.');
-        const r = M.read(await f.text());
-        const base = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Account';
-        // A statement that shares payments with an account already here belongs to it.
-        const mine = S.accounts.find((a) => M.merge(a.list, r.list).same >= Math.min(3, r.list.length));
-        let said;
-        if (mine) { const m = M.merge(mine.list, r.list); mine.list = m.list; said = `${m.added} new payments added to ${mine.name}. ${m.same} were already there.`; }
-        else { let name = base, n = 2; while (S.accounts.some((a) => a.name === name)) name = `${base} ${n++}`; S.accounts.push({ name, list: r.list }); said = `${r.list.length} payments read.`; }
-        S.notes.push({ ok: true, text: `${f.name}: ${said}${r.skipped ? ` ${r.skipped} lines weren’t payments I could read, so I left them out.` : ''}` });
+        const r = M.read(M.decode(await f.arrayBuffer())), from = ++fileNo, base = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Account';
+        if (r.skipped) S.notes.push({ ok: false, text: `${f.name}: I left out ${plural(r.skipped, 'line')} I couldn’t read for certain, so the totals may be short.` });
+        if (r.failed) S.notes.push({ ok: true, text: `${f.name}: I left out ${plural(r.failed, 'payment')} that didn’t go through.` });
+        if (r.foreign.length) S.notes.push({ ok: false, text: `${f.name}: I left out the money in ${[...new Set(r.foreign)].join(' and ')}. I can only add up pounds for now.` });
+        r.statements.forEach((s, i) => S.ask.push({ s, from, file: f.name, to: null, name: s.label ? s.label.slice(0, 40) : s.id.length >= 6 ? `Account ending ${s.id.slice(-4)}` : r.statements.length > 1 ? `${base} ${i + 1}` : base }));
       } catch (e) { S.notes.push({ ok: false, text: `${f.name}: ${e.message}` }); }
     }
-    S.tab = S.accounts.length ? 'overview' : S.tab; draw();
+    settle(); if (S.accounts.length && !S.ask.length) S.tab = 'overview'; draw(); main.focus({ preventScroll: true });
+  }
+  /** Which account a statement is for: that account, 'new', or null when only the person can say. */
+  function owner(q) {
+    const known = S.accounts.find((a) => M.sameNumber(a.id, q.s.id)) || S.accounts.find((a) => M.already(a, q.s)); if (known) return known;
+    // Two accounts in one file are two accounts. A full number nobody here has is a new one, if everybody here has a number.
+    return S.accounts.every((a) => a.files.has(q.from) || (a.id.length >= 8 && q.s.id.length >= 8)) ? 'new' : null;
+  }
+  function put(q, to) {
+    if (to === 'new') { const a = M.account(freeName(q.name), q.s); a.files = new Set([q.from]); S.accounts.push(a); S.notes.push({ ok: true, text: `${q.file}: ${plural(q.s.list.length, 'payment')} read.` }); }
+    else { const m = M.join(to, q.s); to.files.add(q.from); S.notes.push({ ok: true, text: `${q.file}: ${plural(m.added, 'new payment')} added to ${to.name}. ${m.same ? `${m.same.toLocaleString('en-GB')} ${m.same === 1 ? 'was' : 'were'} already there.` : ''}` }); }
+  }
+  /** Puts away every statement there is no doubt about. The rest stay in S.ask, for the person. */
+  function settle() { for (let i = 0; i < S.ask.length;) { const q = S.ask[i], to = q.s.sure ? owner(q) : null; if (to) { S.ask.splice(i, 1); put(q, to); } else i++; } }
+  function question() {
+    const q = S.ask[0], s = q.s, sum = (k) => s.list.reduce((n, t) => n + (k * t.amount > 0 ? k * t.amount : 0), 0), guess = owner(q), opts = S.accounts.filter((a) => !a.files.has(q.from));
+    const pick = el('select', { id: 'which' }, guess === null && el('option', { value: '' }, 'Choose…'), opts.map((a, i) => el('option', { value: String(i) }, a.name)), el('option', { value: 'new' }, opts.length ? 'A different account' : 'A new account'));
+    pick.value = q.to ?? (guess === null ? '' : guess === 'new' ? 'new' : String(opts.indexOf(guess)));
+    const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
+    const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; }; pick.addEventListener('change', ready); ready();
+    const big = [...s.list].sort((x, y) => Math.abs(y.amount) - Math.abs(x.amount)).slice(0, 3);
+    return el('section', { class: 'card ask', 'aria-labelledby': 'askh' }, el('h1', { id: 'askh' }, 'Check this one first'), el('p', { class: 'muted who' }, `${q.file}: ${plural(s.list.length, 'payment')}, ${day(s.seg.from)} to ${day(s.seg.to)}`),
+      el('div', { class: 'two' }, el('div', {}, el('small', {}, 'Came in'), el('strong', { class: 'num' }, gbp(sum(1)))), el('div', {}, el('small', {}, 'Went out'), el('strong', { class: 'num' }, gbp(sum(-1))))),
+      el('ul', { class: 'who' }, big.map((t) => el('li', {}, `${t.who}: ${gbp(Math.abs(t.amount))} ${t.amount > 0 ? 'in' : 'out'}`))),
+      !s.sure && el('p', {}, 'Is that the right way round? Card statements often show spending as a plus. If so, swap them.'),
+      el('button', { class: 'ghost', onclick: () => { M.flip(s); draw(); } }, 'Swap in and out'),
+      el('label', { for: 'which' }, 'Which account is it?'), pick, el('p', { class: 'dim' }, 'A new month from an account you’ve already added belongs to that account.'),
+      el('div', { class: 'row2' }, add, el('button', { class: 'ghost', style: 'height:52px', onclick: () => { S.ask.shift(); draw(); } }, 'Leave it out')));
+  }
+  /** What the statements themselves say is wrong. Said wherever the totals are. */
+  function doubts() {
+    const out = [];
+    for (const a of S.accounts) { const g = M.gap(a); if (a.broken) out.push(`${a.name}: the balances in this statement don’t match its payments, so its totals may be wrong.`); else if (g) out.push(`${a.name}: these statements don’t join up. They are ${gbp(Math.abs(g))} apart, so some payments are missing or counted twice. Is there a statement in between?`); }
+    return out;
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
-  const showExample = () => { S.accounts = window.bMoneyExample(); S.example = true; S.notes = []; draw(); };
-  $('forget').addEventListener('click', () => { S.accounts = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+  const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.example = true; S.notes = []; draw(); };
+  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.example = false; S.notes = []; S.find = S.kind = ''; S.tab = 'overview'; draw(); });
 
   const tip = $('tip');
   const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
@@ -60,14 +93,14 @@
   const tile = (label, value, note) => el('div', { class: 'card tile s4' }, el('p', {}, label), el('strong', { class: 'num' }, value), el('small', {}, note));
 
   function start() {
-    const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from any of your banks. They are read right here on your device and never uploaded.'),
+    const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from your banks and cards. They are read right here on your device and never uploaded.'),
       el('div', { class: 'row2' }, el('button', { class: 'b-button', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', style: 'height:52px', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
     return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'In this preview nothing is kept. Keeping it encrypted in your bWalletX comes next.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
   }
 
   function overview(list) {
     if (!list.length) return start();
-    const ms = M.months(list), full = ms.slice(-12), ks = M.kinds(list.filter((t) => t.date.slice(0, 7) >= full[0].month)), rs = M.regular([...list]), bal = S.accounts.map((a) => ({ a, b: M.balance(a.list) })), known = bal.filter((x) => x.b), oldest = known.map((x) => x.b.on).sort()[0];
+    const ms = M.months(list), full = ms.slice(-12), ks = M.kinds(list.filter((t) => t.date.slice(0, 7) >= full[0].month)), rs = M.regular([...list]), bal = S.accounts.map((a) => ({ a, b: M.balance(a) })), known = bal.filter((x) => x.b), oldest = known.map((x) => x.b.on).sort()[0];
     const sum = (k) => full.reduce((n, m) => n + m[k], 0), span = full.length === 1 ? mon(full[0].month, true) : `${mon(full[0].month, true)} to ${mon(full.at(-1).month, true)}`, big = ks[0]?.total || 1;
     return [head('Your money', span, addBtn()), el('div', { class: 'grid' },
       el('div', { class: 'tiles' },
@@ -76,7 +109,7 @@
       el('section', { class: 'card s8' }, el('div', { class: 'ch' }, el('h2', {}, 'Each month'), el('div', { class: 'legend' }, el('span', {}, el('i', { style: 'background:var(--in)' }), 'In'), el('span', {}, el('i', { style: 'background:var(--out)' }), 'Out'))), chart(full), el('details', {}, el('summary', {}, 'Show as a table'), table(['Month', 'In', 'Out', 'Kept'], full.map((m) => [mon(m.month, true), gbp(m.in), gbp(m.out), gbp(m.in - m.out)])))),
       el('section', { class: 'card s4' }, el('div', { class: 'ch' }, el('h2', {}, 'Where it went')), el('div', { class: 'bars' }, ks.slice(0, 8).map((k) => el('button', { onclick: () => { S.kind = k.kind; S.tab = 'payments'; draw(); } }, el('span', {}, k.kind), el('span', { class: 'num' }, gbp(k.total, true)), el('i', { style: `width:${Math.max(1, (k.total / big) * 100)}%` }))))),
       el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Regular payments'), el('button', { class: 'ghost small', onclick: () => go('regular') }, 'See all')), rs.length ? el('div', { class: 'list' }, rs.slice(0, 4).map(regRow)) : el('p', { class: 'muted' }, 'None found yet. I need to see a payment at least three times.')),
-      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Accounts')), el('div', { class: 'list' }, bal.map(({ a, b }) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, a.name), el('small', {}, `${a.list.length} payments, ${day(a.list[0].date)} to ${day(a.list.at(-1).date)}`), !S.example && el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => { for (const t of a.list) t.amount = -t.amount; draw(); }, title: 'Some card statements write spending as a plus' }, 'In and out look swapped?')), el('div', { class: 'r num' }, b ? gbp(b.amount) : 'No balance', b && el('small', {}, day(b.on))))))))];
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Accounts')), el('div', { class: 'list' }, bal.map(({ a, b }) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, a.name), el('small', {}, `${a.list.length} payments, ${day(a.list[0].date)} to ${day(a.list.at(-1).date)}`), !S.example && el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => { M.flip(a); draw(); }, title: 'Some card statements write spending as a plus' }, 'In and out look swapped?')), el('div', { class: 'r num' }, b ? gbp(b.amount) : 'No balance', b && el('small', {}, day(b.on))))))))];
   }
   const regRow = (r) => el('div', { class: 'item' }, el('div', {}, el('span', { class: 'who' }, r.who), el('small', {}, `Every ${r.every}. Last paid ${day(r.last)}`), r.rose > 0 && el('small', { style: 'color:var(--warn)' }, `▲ Up ${gbp(r.rose)} last time`)), el('div', { class: 'r num' }, gbp(r.amount), el('small', {}, `${gbp(r.yearly, true)} a year`)));
 
@@ -103,10 +136,10 @@
   function company() {
     const soon = (n) => { const d = new Date(Date.now() + n * 864e5); return day(d.toISOString().slice(0, 10)); };
     const line = (a, b, c) => el('div', { class: 'item' }, el('div', {}, a, el('small', {}, b)), el('div', { class: 'r num' }, c));
-    return [head('Your company', 'How it will look when bSharesX, Companies House and HMRC are joined up'), el('div', { class: 'example' }, el('b', {}, 'Made-up company.'), 'Nothing here is connected yet. It shows what the finished screen brings together.'), el('div', { class: 'grid' },
+    return [head('Your company', 'An idea of the finished screen'), el('div', { class: 'example' }, el('b', {}, 'Made-up company.'), 'Nothing here is connected yet. It shows what the finished screen brings together.'), el('div', { class: 'grid' },
       el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'What’s due'), EX()), el('div', { class: 'list' }, line('Confirmation statement', 'Companies House', soon(12)), line('VAT return', 'HMRC, sent from your accounting software', soon(27)), line('Annual accounts', 'Companies House', soon(96)), line('Corporation tax', 'HMRC', soon(131)))),
       el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Who owns it'), EX()), el('div', { class: 'list' }, line('A. Example', '600 shares. Certificate 001', '60%'), line('B. Sample', '250 shares. Certificate 002', '25%'), line('C. Madeup', '150 shares. Certificate 003', '15%')), el('p', { class: 'dim', style: 'margin-top:10px' }, 'From the company’s own register in bSharesX.')),
-      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Does Companies House agree?'), EX()), el('div', { class: 'list' }, line('Shares in issue', 'Your register says 1,000', el('span', { style: 'color:var(--warn)' }, '▲ They show 900')), line('Directors', 'Same in both', '✓ Matches'), line('Registered address', 'Same in both', '✓ Matches')), el('p', { class: 'dim', style: 'margin-top:10px' }, 'Banks check this. Spotting a gap early can save a frozen account.')),
+      el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Does Companies House agree?'), EX()), el('div', { class: 'list' }, line('Shares in issue', 'Your register says 1,000', el('span', { style: 'color:var(--warn)' }, '▲ They show 900')), line('Directors', 'Same in both', '✓ Matches'), line('Registered address', 'Same in both', '✓ Matches')), el('p', { class: 'dim', style: 'margin-top:10px' }, 'So a mistake is found by you first.')),
       el('section', { class: 'card s6' }, el('div', { class: 'ch' }, el('h2', {}, 'Money, in pounds'), EX()), el('div', { class: 'list' }, line('Bank', 'From your statements', '£8,240.10'), line('BSV held', 'From bWalletX, at that day’s price', '£2,150.00'), line('Paid for shares, not issued yet', 'Kept apart from what you can spend', '£1,500.00'))))];
   }
 
@@ -132,8 +165,11 @@
   function draw() {
     hideTip(); const list = all();
     for (const b of document.querySelectorAll('.tabs button')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-    $('forget').hidden = !S.accounts.length;
-    const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad'), role: n.ok ? 'status' : 'alert' }, n.text))];
+    $('forget').hidden = !S.accounts.length && !S.ask.length;
+    const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad') }, n.text))];
+    if (!['company', 'connections'].includes(S.tab)) for (const d of doubts()) top.push(el('div', { class: 'msg bad' }, d));
+    const said = top.map((n) => n.textContent).join(' '); if ($('say').textContent !== said) $('say').textContent = said;
+    if (S.ask.length) { main.replaceChildren(...top, question()); return; }
     if (S.example && !['company', 'connections'].includes(S.tab)) top.unshift(el('div', { class: 'example' }, el('b', {}, 'Made-up money.'), 'Have a look round, then try your own.', el('span', { class: 'grow' }), el('button', { class: 'ghost small', onclick: choose }, 'Use my statements')));
     main.replaceChildren(...top, ...SCREENS[S.tab](list));
   }
@@ -141,7 +177,7 @@
   for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
   document.addEventListener('bwalletx:connected', () => { S.wallet = true; if (S.tab === 'connections') draw(); });
   document.addEventListener('bwalletx:disconnected', () => { S.wallet = false; if (S.tab === 'connections') draw(); });
-  addEventListener('beforeunload', (e) => { if (S.accounts.length && !S.example) e.preventDefault(); });
+  addEventListener('beforeunload', (e) => { if ((S.accounts.length || S.ask.length) && !S.example) e.preventDefault(); });
   let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
   if (SCREENS[location.hash.slice(1)]) S.tab = location.hash.slice(1);
   draw();
