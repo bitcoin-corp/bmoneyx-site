@@ -188,7 +188,8 @@
   /** The newest balance the statement itself gives, with its date; null when it gives none. */
   function balance(list) { for (let i = list.length - 1; i >= 0; i--) if (list[i].balance !== null && list[i].balance !== undefined) return { amount: list[i].balance, on: list[i].balanceOn || list[i].date }; return null; }
 
-  const safe = (s) => { const t = /^[=+\-@\t\r]/.test(s) ? "'" + s : s; return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  // Every text field is quoted. A formula sign is also disarmed after a ; tab or line break, because some spreadsheets split there.
+  const safe = (s) => '"' + String(s).replace(/(^|[;,|\t\r\n])(\s*)(?=[=+\-@])/g, "$1$2'").replace(/"/g, '""') + '"';
   const plain = (p) => (p < 0 ? '-' : '') + Math.floor(Math.abs(p) / 100) + '.' + pad(Math.abs(p) % 100);
   const toCSV = (all) => ['Date,Account,Description,Kind,Amount', ...all.map((t) => [t.date, safe(t.account || ''), safe(t.who), safe(t.kind || ''), plain(t.amount)].join(','))].join('\r\n') + '\r\n';
 

@@ -47,4 +47,9 @@ test('regular payments: steady ones only, with a rise, and not ones that stopped
   const r = regular(all); assert.equal(r.length, 1); assert.equal(r[0].every, 'month'); assert.equal(r[0].yearly, 1299 * 12); assert.equal(r[0].rose, 200);
 });
 test('months with nothing in them are still there', () => assert.deepEqual(months(markMoves([{ date: '2025-12-01', amount: -1, who: 'a' }, { date: '2026-02-01', amount: 5, who: 'b' }])).map((m) => m.month), ['2025-12', '2026-01', '2026-02']));
-test('the export can’t run a formula in a spreadsheet', () => assert.match(toCSV([{ date: '2026-03-01', account: 'A', who: '=HYPERLINK("x")', kind: 'Food', amount: -105 }]), /A,"'=HYPERLINK\(""x""\)",Food,-1\.05/));
+test('the export can’t run a formula in a spreadsheet', () => {
+  const out = (who) => toCSV([{ date: '2026-03-01', account: 'A', who, kind: 'Food', amount: -105 }]).split('\r\n').slice(1).join('\n');
+  assert.match(out('=HYPERLINK("x")'), /"A","'=HYPERLINK\(""x""\)","Food",-1\.05/);
+  for (const bad of ['Shop;=1+1', 'Shop; =1+1', 'Shop\t=1+1', 'Shop\r\n=1+1', 'Shop,@SUM(1)', ' =1+1', '+1', '-1', 'a|=1']) assert.doesNotMatch(out(bad).replace(/,-1\.05\n?$/, ''), /(^|[;,|\t\r\n"])\s*[=+\-@]/, bad);
+  assert.match(out('M&S - London'), /"M&S - London"/);
+});

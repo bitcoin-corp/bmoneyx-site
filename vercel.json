@@ -17,6 +17,23 @@
           "value": "public, max-age=300"
         }
       ]
+    },
+    {
+      "source": "/app",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://bwalletx.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://bwalletx.com https://chat.bwalletx.com; connect-src https://pay.bwallet.space wss://relay.bwallet.space; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
     }
   ]
 }
