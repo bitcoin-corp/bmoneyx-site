@@ -2,7 +2,7 @@
   'use strict';
   const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
   /** Everything lives here, in this tab. Nothing is sent, and nothing is stored unless the person asks (keep.js). */
-  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '', own: '' };
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '', own: '', some: false };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -72,26 +72,30 @@
   const keeping = () => !!(S.lock && S.lock.on()) && !S.example;
   const pack = () => ({ accounts: S.accounts.map((a) => ({ ...a, files: [...a.files] })), left: S.left });
   const unpack = (d) => { S.accounts = d.accounts.map((a) => ({ ...a, files: new Set(a.files) })); S.left = d.left || []; fileNo = Math.max(0, ...S.accounts.flatMap((a) => [...a.files]), ...S.left.map((x) => x.from)); };
-  const plainly = (e) => (e && e.message === 'CHANGED' ? 'Another tab has saved since, so this one didn’t save over it. Reload to see the newest.' : e && e.name === 'QuotaExceededError' ? 'This device has no room left, so it didn’t save.' : 'Your wallet didn’t say yes, or didn’t answer, so nothing changed.');
-  async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = true; S.kept = ''; S.own = l.who; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
-  async function keep() { const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { S.kept = plainly(e); } draw(); }
+  const plainly = (e) => (e && e.message === 'OTHER' ? 'Your wallet is on a different account now. Disconnect, then connect again.' : e && e.message === 'NEWER' ? 'That copy was kept by a newer bMoneyX. Reload this page and try again.' : e && e.message === 'CHANGED' ? 'Another tab has saved since, so this one didn’t save over it. Reload to see the newest.' : e && e.name === 'QuotaExceededError' ? 'This device has no room left, so it didn’t save.' : 'Your wallet didn’t say yes, or didn’t answer, so nothing changed.');
+  async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = S.some = true; S.kept = ''; S.own = l.who; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
+  async function keep() { const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { if (S.lock !== l) return; S.kept = plainly(e); } draw(); }
   async function unlock() {
     const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw();
-    try { const d = await l.open(); if (S.lock !== l) return; const here = S.example ? [] : S.accounts; S.example = false; S.kept = ''; S.own = l.who;
-      if (d) { const mine = here.map((a) => ({ ...a })), left = S.left; unpack(d); // What was added before opening goes back through the same questions.
+    try { const d = await l.open(); if (S.lock !== l) return; if (!d) { S.saved = false; S.some = false; S.kept = 'That copy isn’t here any more.'; draw(); return; } const here = S.example ? [] : S.accounts; S.example = false; S.kept = ''; S.own = l.who;
+      if (d) { const mine = here.map((a) => ({ ...a })), left = S.left, asked = fileNo; unpack(d);
+        // Files read since the page opened were numbered from 1, as the kept ones were: move them past those.
+        const past = fileNo; for (const q of S.ask) q.from += past; for (const x of left) x.from += past; fileNo += asked; // What was added before opening goes back through the same questions.
         for (const a of mine) S.ask.push({ s: { id: a.id, label: '', list: a.list, sure: true, broken: a.broken, flipped: a.flipped, segs: a.segs, seg: { from: a.list[0].date, to: a.list.at(-1).date } }, from: ++fileNo, file: a.name, to: null, name: a.name });
         for (const x of left) if (!S.left.some((y) => y.text === x.text)) S.left.push(x); settle(); if (mine.length) await save(); }
-    } catch (e) { S.kept = e && e.name === 'OperationError' ? 'That copy can’t be opened with this wallet.' : plainly(e); }
+    } catch (e) { if (S.lock !== l) return; S.kept = e && e.name === 'OperationError' ? 'That copy can’t be opened with this wallet.' : plainly(e); }
     draw();
   }
-  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.own = ''; S.kept = 'The kept copy is deleted. What’s on this screen goes when you close it.'; } catch { S.kept = 'It couldn’t be deleted. Try again.'; } draw(); }
+  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.some = false; S.own = ''; S.kept = 'The kept copy is deleted.'; } catch (e) { S.kept = e && e.message === 'CHANGED' ? 'Another tab has kept something newer, so nothing was deleted. Reload to see it.' : 'It couldn’t be deleted. Try again.'; } draw(); }
   function keeper() {
     if (S.ask.length) return null; const b = (t, f, cls = 'ghost small') => el('button', { class: cls, onclick: f }, t), box = (t, ...k) => el('div', { class: 'example keep' }, el('span', {}, t), el('span', { class: 'grow' }), ...k), busy = S.kept.startsWith('Approve');
-    if (busy) return box(S.kept);
-    if (S.lock && S.saved && !S.lock.on()) return box(S.kept || 'You have statements kept on this device, locked with your bWalletX.', b('Open them', unlock));
-    if (keeping() && S.accounts.length) return box(S.kept || 'Kept on this device, and only your bWalletX can open them.', b(S.sure ? 'Yes, delete the kept copy' : 'Stop keeping', drop), S.sure && b('No', () => { S.sure = false; draw(); }));
-    if (S.lock && S.accounts.length && !S.example) return box(S.kept || 'These go when you close the tab. Keep them here, locked so only your bWalletX can open them?', b('Keep them', keep));
-    if (!S.lock && S.accounts.length && !S.example) return box('These go when you close the tab. Connect your bWalletX to keep them.');
+    if (busy) return box(S.kept, b('Cancel', () => { S.kept = ''; relock(); }));
+    const del = (t) => [b(S.sure ? 'Yes, delete the kept copy' : t, drop), S.sure && b('No', () => { S.sure = false; draw(); })];
+    if (S.lock && S.saved && !S.lock.on()) return box(S.kept || 'You have statements kept in this browser, locked with your bWalletX.', !S.sure && b('Open them', unlock), ...del('Delete them'));
+    if (keeping() && S.accounts.length) return box(S.kept || 'Kept in this browser. Only your bWalletX can open them.', ...del('Stop keeping'));
+    if (S.lock && S.accounts.length && !S.example) return box(S.kept || 'These go when you close the tab. Keep them in this browser, locked so only your bWalletX can open them? Your browser may still clear them: Safari often does after about a week without a visit. Without this wallet they can’t be opened. So keep your bank’s files too.', b('Keep them', keep));
+    if (!S.wallet && S.some && !S.example) return box('You have statements kept in this browser. Connect your bWalletX to open them.');
+    if (!S.wallet && S.accounts.length && !S.example) return box('These go when you close the tab. Connect your bWalletX to keep them.');
     return S.kept ? box(S.kept) : null;
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
@@ -125,7 +129,7 @@
   function start() {
     const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from your banks and cards. They are read right here on your device and never uploaded.'),
       el('div', { class: 'row2' }, el('button', { class: 'b-button', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', style: 'height:52px', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
-    return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'Unless you ask us to keep them. Then they stay on this device, locked so only your bWalletX can open them.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
+    return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'Unless you choose to keep them. Then they stay in this browser, locked so only your bWalletX can open them.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
   }
 
   function overview(list) {
@@ -182,7 +186,7 @@
     const P = [['Your banks', S.accounts.length && !S.example ? 'Statements added' : 'By statement', true], ['bMoneyX', 'You are here', true], ['bSharesX', 'Next', false], ['HMRC', 'Later', false], ['bSheetsX', 'Later', false], ['Companies House', 'Next', false]].map((p, i) => [...at[i], ...p]);
     const map = svg('svg', { viewBox: `0 0 ${VW} ${slim ? 370 : 264}`, role: 'img', 'aria-label': 'Your bWalletX in the middle, joined to your banks, bMoneyX, bSharesX, Companies House, HMRC and bSheetsX' }, ...P.map((p) => link(p[0], p[1], p[4])), ...P.flatMap((p) => node(p[0], p[1], NW, p[2], p[3], p[4])), svg('rect', { x: cx - 90, y: cy - 32, width: 180, height: 64, rx: 18, fill: '#ffd24d' }), Object.assign(svg('text', { x: cx, y: cy - 2, style: 'fill:#000;font-size:17px' }), { textContent: 'Your bWalletX' }), Object.assign(svg('text', { x: cx, y: cy + 17, class: 'sub', style: 'fill:#3a2f00' }), { textContent: S.wallet ? 'Connected' : 'Your key to all of it' }));
     return [head('Connections', 'One wallet, and you choose what joins it'), el('div', { class: 'card map' }, map), el('div', { class: 'con' },
-      C('bWalletX', S.wallet ? 'Connected' : 'Works now', 'on', 'Your key to everything here. You connect it once and can disconnect at any time.', ['Connecting shares your wallet’s name and public ID with this page, never your keys', 'Keeps your statements on this device, if you ask, locked so only your wallet can open them', 'Next: showing your BSV and pots beside your pounds']),
+      C('bWalletX', S.wallet ? 'Connected' : 'Works now', 'on', 'Your key to everything here. You connect it once and can disconnect at any time.', ['Connecting shares your wallet’s name and public ID with this page, never your keys', 'Keeps your statements in this browser, if you choose, locked so only your wallet can open them', 'Next: showing your BSV and pots beside your pounds']),
       C('Your banks', 'Works by statement', 'on', 'Add CSV or OFX statements yourself. Nothing is uploaded.', ['Later: a direct link that updates by itself, read only', 'That needs a licensed open banking company, such as Plaid or TrueLayer', 'It could never move your money'], addBtn('ghost small')),
       C('bSharesX', 'Next', 'next', 'Your company’s own register: who holds what, and what was paid for it.', ['Share money shown apart from spending money', 'Your own holdings beside your savings']),
       C('Companies House', 'Next', 'next', 'Its public record is free to read by computer.', ['Deadlines, officers and filings', 'Checked against your own register', 'Later: filing share forms from bSharesX, always pressed by a director']),
@@ -216,5 +220,5 @@
   addEventListener('beforeunload', (e) => { if ((S.ask.length || (S.accounts.length && !(keeping() && !S.kept))) && !S.example) e.preventDefault(); });
   let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
   if (SCREENS[location.hash.slice(1)]) S.tab = location.hash.slice(1);
-  draw();
+  draw(); Keep.any().then((y) => { if (y) { S.some = true; draw(); } }).catch(() => {});
 })();
