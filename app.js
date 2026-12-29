@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
+  const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file'), find = $('find');
   /** Everything lives here, in this tab. Nothing is sent, and nothing is stored unless the person asks (keep.js). */
   const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '', own: '', some: false };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -49,7 +49,7 @@
     const again = () => { draw(); main.focus({ preventScroll: true }); };
     const pick = el('select', { id: 'which' }, guess === null && el('option', { value: '' }, 'Choose…'), opts.map((a, i) => el('option', { value: String(i) }, a.name)), el('option', { value: 'new' }, opts.length ? 'A different account' : 'A new account'));
     pick.value = q.to ?? (guess === null ? '' : guess === 'new' ? 'new' : String(opts.indexOf(guess)));
-    const add = el('button', { class: 'b-button', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); save(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
+    const add = el('button', { class: 'go', onclick: () => { const v = pick.value; if (!v) { pick.focus(); return; } S.ask.shift(); put(q, v === 'new' ? 'new' : opts[+v]); settle(); save(); S.tab = 'overview'; draw(); main.focus({ preventScroll: true }); } }, 'Add it');
     // An account whose last statement had to be swapped writes this one the same way. Until the person presses Swap, the direction follows
     // whichever account is chosen, and goes back to the file's own for any other choice.
     const ready = () => { add.disabled = !pick.value; q.to = pick.value || null; const a = pick.value ? opts[+pick.value] : null; if (!s.sure && !q.seen && !!(a && a.flipped) !== !!s.flipped) { M.flip(s); draw(); $('which').focus(); } }; pick.addEventListener('change', ready); ready();
@@ -60,7 +60,7 @@
       !s.sure && el('p', {}, 'Is that the right way round? Card statements often show spending as a plus. If so, swap them.'),
       el('button', { class: 'ghost', onclick: () => { q.seen = true; M.flip(s); again(); } }, 'Swap in and out'),
       el('label', { for: 'which' }, 'Which account is it?'), pick, el('p', { class: 'dim' }, 'A new month from an account you’ve already added belongs to that account.'),
-      el('div', { class: 'row2' }, add, el('button', { class: 'ghost', style: 'height:52px', onclick: () => { S.ask.shift(); if (!S.ask.some((x) => x.from === q.from) && !S.accounts.some((a) => a.files.has(q.from))) S.left = S.left.filter((x) => x.from !== q.from); again(); } }, 'Leave it out')));
+      el('div', { class: 'row2' }, add, el('button', { class: 'ghost', onclick: () => { S.ask.shift(); if (!S.ask.some((x) => x.from === q.from) && !S.accounts.some((a) => a.files.has(q.from))) S.left = S.left.filter((x) => x.from !== q.from); again(); } }, 'Leave it out')));
   }
   /** What the statements themselves say is wrong. Said wherever the totals are. */
   function doubts() {
@@ -100,10 +100,15 @@
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
   const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
-  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; S.own = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+  $('new').addEventListener('click', choose); $('newHere').addEventListener('click', choose);
+  $('brand').addEventListener('click', () => { if (S.ask.length) return; S.notes = []; go('overview'); });
+  /** Looking for something opens Payments, with the cursor left where it is. */
+  find.addEventListener('input', () => { S.find = find.value; if (refill) return refill(); S.notes = []; S.kind = ''; S.tab = 'payments'; history.replaceState(null, '', '#payments'); draw(); main.scrollTop = 0; });
+  const clear = () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; S.own = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); };
+  $('forget').addEventListener('click', clear);
 
   const tip = $('tip');
-  const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
+  const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(58, r.top - tip.offsetHeight - 4) + 'px'; };
   const hideTip = () => { tip.hidden = true; };
 
   function chart(ms) {
@@ -111,7 +116,7 @@
     const pow = 10 ** Math.floor(Math.log10(top)), step = [0.25, 0.5, 1, 2, 2.5, 5].map((n) => n * pow).find((n) => top / n <= 4) || pow * 5, max = Math.ceil(top / step) * step;
     const y = (v) => T + (H - T - B) * (1 - v / max), slot = (W - L) / ms.length, bw = Math.min(24, Math.max(3, (slot - (slim ? 6 : 10)) / 2));
     const s = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': 'Money in and out each month' });
-    for (let v = 0; v <= max + 1; v += step) { s.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? '#1b1c21' : '#34353c' })); const t = svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = gbp(v, true); s.append(t); }
+    for (let v = 0; v <= max + 1; v += step) { s.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? 'var(--line)' : 'var(--line-strong)' })); const t = svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = gbp(v, true); s.append(t); }
     const bar = (x, v, c) => { const h = y(0) - y(v), r = Math.min(4, h, bw / 2); return svg('path', { fill: c, d: h <= 0 ? '' : `M${x} ${y(0)}V${y(v) + r}q0-${r} ${r}-${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` }); };
     ms.forEach((m, i) => {
       const x = L + i * slot, mid = x + slot / 2, lines = [`In ${gbp(m.in)}`, `Out ${gbp(m.out)}`, `${m.in >= m.out ? 'Kept' : 'Short by'} ${gbp(Math.abs(m.in - m.out))}`];
@@ -128,7 +133,7 @@
 
   function start() {
     const d = el('div', { class: 'drop' }, el('h1', {}, 'See all your money in one place'), el('p', {}, 'Drop in statements from your banks and cards. They are read right here on your device and never uploaded.'),
-      el('div', { class: 'row2' }, el('button', { class: 'b-button', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', style: 'height:52px', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
+      el('div', { class: 'row2' }, el('button', { class: 'go', onclick: choose }, 'Choose statements'), el('button', { class: 'ghost', onclick: showExample }, 'Look round with made-up money')), el('p', { class: 'dim' }, 'CSV or OFX, from your bank’s website or app.'));
     return [d, el('div', { class: 'how' }, [['Every bank together', 'Add as many accounts as you like. Moving money between your own accounts isn’t counted as spending.'], ['Find what you’re still paying', 'Subscriptions, bills and rent are picked out for you, with what each costs a year and any price rise.'], ['Gone when you close the tab', 'Unless you choose to keep them. Then they stay in this browser, locked so only your bWalletX can open them.']].map(([h, p]) => el('div', { class: 'card' }, el('h2', {}, h), el('p', {}, p))))];
   }
 
@@ -136,7 +141,7 @@
     if (!list.length) return start();
     const ms = M.months(list), full = ms.slice(-12), ks = M.kinds(list.filter((t) => t.date.slice(0, 7) >= full[0].month)), rs = M.regular([...list]), bal = S.accounts.map((a) => ({ a, b: M.balance(a) })), known = bal.filter((x) => x.b), oldest = known.map((x) => x.b.on).sort()[0];
     const sum = (k) => full.reduce((n, m) => n + m[k], 0), span = full.length === 1 ? mon(full[0].month, true) : `${mon(full[0].month, true)} to ${mon(full.at(-1).month, true)}`, big = ks[0]?.total || 1;
-    return [head('Your money', span, addBtn()), el('div', { class: 'grid' },
+    return [head('Your money', span), el('div', { class: 'grid' },
       el('div', { class: 'tiles' },
         tile('In your accounts', known.length ? gbp(known.reduce((n, x) => n + x.b.amount, 0)) : 'Not known', known.length ? `As of ${day(oldest)}${known.length < bal.length ? `. ${bal.length - known.length} account${bal.length - known.length > 1 ? 's don’t' : ' doesn’t'} show a balance` : ''}` : 'These statements don’t show a balance'),
         tile('Came in', gbp(sum('in'), true), `About ${gbp(sum('in') / full.length, true)} a month`), tile('Went out', gbp(sum('out'), true), `About ${gbp(sum('out') / full.length, true)} a month`)),
@@ -150,8 +155,9 @@
   function regular(list) {
     if (!list.length) return start();
     const rs = M.regular([...list]);
-    return [head('Regular payments', rs.length ? `${rs.length} still going, about ${gbp(rs.reduce((n, r) => n + r.yearly, 0), true)} a year` : 'None found yet', addBtn()), el('section', { class: 'card' }, rs.length ? el('div', { class: 'list' }, rs.map(regRow)) : el('p', { class: 'muted' }, 'I look for payments to the same people, a steady time apart, at least three times. Add a longer statement to find more.')), el('p', { class: 'dim', style: 'margin-top:12px' }, 'bMoneyX only shows these. To stop one, tell your bank or the company.')];
+    return [head('Regular payments', rs.length ? `${rs.length} still going, about ${gbp(rs.reduce((n, r) => n + r.yearly, 0), true)} a year` : 'None found yet'), el('section', { class: 'card' }, rs.length ? el('div', { class: 'list' }, rs.map(regRow)) : el('p', { class: 'muted' }, 'I look for payments to the same people, a steady time apart, at least three times. Add a longer statement to find more.')), el('p', { class: 'dim', style: 'margin-top:12px' }, 'bMoneyX only shows these. To stop one, tell your bank or the company.')];
   }
+  let refill = null; // the payments list, while it is on the screen: the search in the top row fills it again
   function payments(list) {
     if (!list.length) return start();
     const box = el('div', { class: 'card', style: 'padding:6px 12px' }), info = el('p', { class: 'muted', style: 'margin:0 0 12px' });
@@ -162,8 +168,8 @@
       box.replaceChildren(hit.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Payment'), el('th', { class: 'hide-s' }, 'Kind'), el('th', { class: 'hide-s' }, 'Account'), el('th', { class: 'r' }, 'Amount'))), el('tbody', {}, hit.slice(0, 300).map((t) => el('tr', {}, el('td', { class: 'who' }, t.who, el('div', { class: 'dim' }, day(t.date))), el('td', { class: 'hide-s muted' }, t.kind), el('td', { class: 'hide-s muted who' }, t.account), el('td', { class: 'r num' + (t.amount > 0 ? ' plus' : '') }, (t.amount > 0 ? '+' : '') + gbp(t.amount)))))) : el('p', { class: 'muted', style: 'padding:16px 4px' }, 'Nothing matches.'));
     };
     const save = () => { const a = el('a', { href: URL.createObjectURL(new Blob([M.toCSV(list)], { type: 'text/csv' })), download: 'bmoneyx-payments.csv' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-    fill();
-    return [head('Payments', 'Every account, newest first', el('button', { class: 'ghost', onclick: save }, 'Save as a spreadsheet'), addBtn()), el('div', { class: 'filters' }, el('input', { type: 'search', placeholder: 'Find a shop, person or amount', 'aria-label': 'Find a payment', value: S.find, oninput: (e) => { S.find = e.target.value; fill(); } }), (() => { const s = el('select', { 'aria-label': 'Kind', onchange: (e) => { S.kind = e.target.value; fill(); } }, el('option', { value: '' }, 'All kinds'), [...new Set(list.map((t) => t.kind))].sort().map((k) => el('option', { value: k }, k))); s.value = S.kind; return s; })()), info, box];
+    fill(); refill = fill;
+    return [head('Payments', 'Every account, newest first', el('button', { class: 'ghost', onclick: save }, 'Save as a spreadsheet')), el('div', { class: 'filters' }, (() => { const s = el('select', { 'aria-label': 'Kind', onchange: (e) => { S.kind = e.target.value; fill(); } }, el('option', { value: '' }, 'All kinds'), [...new Set(list.map((t) => t.kind))].sort().map((k) => el('option', { value: k }, k))); s.value = S.kind; return s; })()), info, box];
   }
 
   const EX = () => el('span', { class: 'chip next' }, 'Example');
@@ -179,9 +185,9 @@
 
   function connections() {
     const C = (t, chip, cls, p, items, btn) => el('section', { class: 'card' }, el('div', { class: 'ch' }, el('h2', {}, t), el('span', { class: 'chip ' + cls }, chip)), el('p', {}, p), el('ul', {}, items.map((i) => el('li', {}, i))), btn && el('div', {}, btn));
-    const node = (x, y, w, t, sub, on) => [svg('rect', { x: x - w / 2, y: y - 25, width: w, height: 50, rx: 14, fill: on ? '#0f3325' : '#131419', stroke: on ? '#1baf7a' : '#34353c' }), Object.assign(svg('text', { x, y: y - 2 }), { textContent: t }), Object.assign(svg('text', { x, y: y + 15, class: 'sub' }), { textContent: sub })];
+    const node = (x, y, w, t, sub, on) => [svg('rect', { x: x - w / 2, y: y - 25, width: w, height: 50, rx: 14, fill: on ? 'var(--on-bg)' : 'var(--raise)', stroke: on ? 'var(--in)' : 'var(--line-strong)' }), Object.assign(svg('text', { x, y: y - 2 }), { textContent: t }), Object.assign(svg('text', { x, y: y + 15, class: 'sub' }), { textContent: sub })];
     const slim = innerWidth < 700, VW = slim ? 350 : 720, cx = VW / 2, side = slim ? 82 : 110, cy = slim ? 185 : 130, NW = slim ? 150 : 160;
-    const link = (x, y, on) => svg('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: on ? '#1baf7a' : '#34353c', 'stroke-width': 2 });
+    const link = (x, y, on) => svg('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: on ? 'var(--in)' : 'var(--line-strong)', 'stroke-width': 2 });
     const at = slim ? [[side, 105], [cx, 32], [VW - side, 105], [side, 265], [cx, 338], [VW - side, 265]] : [[side, 40], [cx, 30], [VW - side, 40], [side, 220], [cx, 232], [VW - side, 220]];
     const P = [['Your banks', S.accounts.length && !S.example ? 'Statements added' : 'By statement', true], ['bMoneyX', 'You are here', true], ['bSharesX', 'Next', false], ['HMRC', 'Later', false], ['bSheetsX', 'Later', false], ['Companies House', 'Next', false]].map((p, i) => [...at[i], ...p]);
     const map = svg('svg', { viewBox: `0 0 ${VW} ${slim ? 370 : 264}`, role: 'img', 'aria-label': 'Your bWalletX in the middle, joined to your banks, bMoneyX, bSharesX, Companies House, HMRC and bSheetsX' }, ...P.map((p) => link(p[0], p[1], p[4])), ...P.flatMap((p) => node(p[0], p[1], NW, p[2], p[3], p[4])), svg('rect', { x: cx - 90, y: cy - 32, width: 180, height: 64, rx: 18, fill: '#ffd24d' }), Object.assign(svg('text', { x: cx, y: cy - 2, style: 'fill:#000;font-size:17px' }), { textContent: 'Your bWalletX' }), Object.assign(svg('text', { x: cx, y: cy + 17, class: 'sub', style: 'fill:#3a2f00' }), { textContent: S.wallet ? 'Connected' : 'Your key to all of it' }));
@@ -195,10 +201,11 @@
   }
 
   const SCREENS = { overview, payments, regular, company, connections };
-  function go(t) { S.tab = t; history.replaceState(null, '', '#' + t); draw(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
+  function go(t) { S.tab = t; history.replaceState(null, '', '#' + t); draw(); main.scrollTop = 0; main.focus({ preventScroll: true }); }
   function draw() {
-    hideTip(); const list = all();
-    for (const b of document.querySelectorAll('.tabs button')) { b.disabled = S.ask.length > 0; if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    hideTip(); refill = null; const list = all();
+    find.disabled = !list.length || S.ask.length > 0; if (find.value !== S.find) find.value = S.find;
+    for (const b of document.querySelectorAll('#places button')) { b.disabled = S.ask.length > 0; if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     $('forget').hidden = !S.accounts.length && !S.ask.length && !S.left.length;
     const top = [...S.notes.map((n) => el('div', { class: 'msg' + (n.ok ? '' : ' bad') }, n.text))];
     if (!['company', 'connections'].includes(S.tab)) for (const d of doubts()) top.push(el('div', { class: 'msg bad' }, d));
@@ -206,10 +213,10 @@
     for (let i = top.length; i--;) if (!top[i]) top.splice(i, 1);
     const said = top.filter((n) => n.classList.contains('msg')).map((n) => n.textContent).join(' '); if ($('say').textContent !== said) $('say').textContent = said;
     if (S.ask.length) { main.replaceChildren(...top, question()); return; }
-    if (S.example && !['company', 'connections'].includes(S.tab)) top.unshift(el('div', { class: 'example' }, el('b', {}, 'Made-up money.'), 'Have a look round, then try your own.', el('span', { class: 'grow' }), el('button', { class: 'ghost small', onclick: choose }, 'Use my statements')));
+    if (S.example && !['company', 'connections'].includes(S.tab)) top.unshift(el('div', { class: 'example' }, el('b', {}, 'Made-up money.'), 'Have a look round, then try your own.', el('span', { class: 'grow' }), el('button', { class: 'ghost small', onclick: choose }, 'Use my statements'), el('button', { class: 'ghost small', onclick: clear }, 'Hide')));
     main.replaceChildren(...top, ...SCREENS[S.tab](list));
   }
-  document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.notes = []; if (b.dataset.tab === 'payments') S.kind = ''; go(b.dataset.tab); } });
+  $('places').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.notes = []; if (b.dataset.tab === 'payments') S.kind = ''; go(b.dataset.tab); } });
   for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
   /** A fresh lock for the wallet that's connected: what is kept stays kept, and has to be opened again. */
   async function relock() { const w = S.wallet; S.lock = null; S.saved = false; if (!w || !w.wallet) return; let has = false; try { has = await Keep.has(w.identityKey); } catch { return; } if (S.wallet !== w) return; S.lock = Keep.lock(w.wallet, w.identityKey); S.saved = has; draw(); }
