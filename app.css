@@ -1,20 +1,22 @@
 /* bMoneyX. Black, and one colour. The same bar, type and spacing as the other office apps (bofficex-menu/STANDARD.md). */
 @font-face { font-family: 'Space Grotesk'; src: url(/space-grotesk-700.woff2) format('woff2'); font-weight: 700; font-display: swap; } /* SIL Open Font License 1.1 */
-/* THE COLOUR: these four lines, the entry in office-menu.js, and the tile (media-src/app-tile). Nothing else names it. */
-:root { --tint: #e83e9e; --tint-ink: #ff6fbd; --tint-top: #ff7fc4; --tint-low: #cf2f88; --on-tint: #22000f; }
-:root.light { --tint-ink: #b01c70; }
+/* THE COLOUR: these three lines, the entry in office-menu.js, and the tile (media-src/app-tile). Nothing else names it. */
+/* A dark green can't be read on black, so there its letters, icons and edges (--tint-ink) take a lighter step of it. */
+:root { --tint: #0b6b43; --tint-top: #187a50; --tint-low: #085535; --on-tint: #fff; --tint-ink: #6cc79b; --wash: rgba(11,107,67,.42); }
+:root.light { --tint-ink: #0b6b43; --wash: rgba(11,107,67,.13); }
 :root {
-  --wash: color-mix(in srgb, var(--tint) 14%, transparent); --glow: color-mix(in srgb, var(--tint) 65%, transparent);
+  --glow: color-mix(in srgb, var(--tint) 65%, transparent);
   --top: #000; --side: #0b0c0d; --ui: #111214; --page: #111214; --card: #17181b; --raise: #1d1f22; --hover: rgba(255,255,255,.055); --press: rgba(255,255,255,.1);
   --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.17); --ink: #eceae8; --dim: #a9a7a5; --faint: #8f8d8b;
-  --in: #1baf7a; --out: #c98500; --warn: #f2a33a; --bad: #e66767; --plus: #4fd39b; --on-bg: #0f3325; --on-ink: #7cf0b4; --next-bg: #33290b; --next-ink: #ffd24d;
+  /* Money in is blue, not green, so it is never taken for the app's own colour; with amber it reads for colour-blind people too. */
+  --in: #4f97e6; --out: #c98500; --warn: #f2a33a; --bad: #e66767; --plus: #7db8f5; --on-bg: #12283f; --on-ink: #9ccbfa; --next-bg: #33290b; --next-ink: #ffd24d;
   --pop: 0 0 0 1px var(--line-strong), 0 24px 60px -12px rgba(0,0,0,.75);
   --hf: 'Space Grotesk', system-ui, sans-serif; --ease: cubic-bezier(.16,1,.3,1); color-scheme: dark;
 }
 :root.light {
   --top: #fbfaf9; --side: #f4f2f0; --ui: #fbfaf9; --page: #fbfaf9; --card: #fff; --raise: #fff; --hover: rgba(50,10,8,.05); --press: rgba(50,10,8,.09);
   --line: rgba(50,10,8,.11); --line-strong: rgba(50,10,8,.22); --ink: #1e1b1a; --dim: #5f5956; --faint: #716a67;
-  --in: #14956a; --out: #c07c00; --warn: #995c00; --bad: #c93a3a; --plus: #14734b; --on-bg: #d9f3e6; --on-ink: #0d5c3a; --next-bg: #fbefc8; --next-ink: #6b4e00;
+  --in: #2f78c8; --out: #c07c00; --warn: #995c00; --bad: #c93a3a; --plus: #1c62ad; --on-bg: #dcebfb; --on-ink: #144a80; --next-bg: #fbefc8; --next-ink: #6b4e00;
   --pop: 0 0 0 1px var(--line), 0 24px 60px -16px rgba(50,10,8,.3); color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -25,7 +27,7 @@ body { background: var(--ui); color: var(--ink); font: 14px/1.5 -apple-system, B
 button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--tint-ink); outline-offset: 1px; }
 ::selection { background: var(--tint); color: var(--on-tint); }
 ::placeholder { color: var(--faint); opacity: 1; }
 h1, h2, p { margin: 0; }
@@ -43,11 +45,9 @@ h1 { font-size: 25px; } h2 { font-size: 16px; }
 #brand { display: flex; align-items: baseline; padding: 7px; border-radius: 8px; font: 700 20px/1 var(--hf); letter-spacing: -.02em; }
 #brand:hover { background: var(--hover); }
 #brand b, .place[aria-current] .i { color: var(--tint-ink); }
-:root:not(.light) #brand b { color: var(--tint); }
 .first { flex: none; width: 14.700px; height: 21px; margin-right: 2px; translate: 0 2.200px; background: var(--tint-ink); -webkit-mask: url(/b.svg) center / contain no-repeat; mask: url(/b.svg) center / contain no-repeat; }
-:root:not(.light) .first { background: var(--tint); }
 #search { position: absolute; left: 236px; display: flex; align-items: center; width: min(420px,32vw); height: 34px; border-radius: 9px; background: var(--hover); color: var(--dim); transition: box-shadow 120ms; }
-#search:focus-within { box-shadow: inset 0 0 0 1px var(--tint); }
+#search:focus-within { box-shadow: inset 0 0 0 1px var(--tint-ink); }
 #search:has(:disabled) { opacity: .55; }
 #search .i { position: absolute; left: 11px; width: 15px; pointer-events: none; }
 #search input { width: 100%; height: 100%; padding: 0 10px 0 35px; border: 0; background: none; color: var(--ink); outline: none; font-size: 13px; }
@@ -61,7 +61,7 @@ h1 { font-size: 25px; } h2 { font-size: 16px; }
 #connect .bwxc:hover { background: var(--hover); }
 #connect .bwxc i { background: var(--in); }
 #side { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); }
-#new, #newHere { display: flex; align-items: center; justify-content: center; gap: 9px; height: 42px; flex: none; border-radius: 11px; color: var(--on-tint); font-weight: 650; background: linear-gradient(var(--tint-top), var(--tint) 48%, var(--tint-low)); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.1), 0 6px 18px -8px var(--glow); transition: filter 120ms, transform 120ms var(--ease); }
+#new, #newHere { display: flex; align-items: center; justify-content: center; gap: 9px; height: 42px; flex: none; border-radius: 11px; color: var(--on-tint); font-weight: 650; background: linear-gradient(var(--tint-top), var(--tint) 48%, var(--tint-low)); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.12), 0 6px 18px -8px var(--glow); transition: filter 120ms, transform 120ms var(--ease); }
 #new:hover, #newHere:hover { filter: brightness(1.07); }
 #new:active { transform: translateY(1px); }
 #places { display: grid; gap: 1px; }
@@ -91,7 +91,7 @@ main > * { max-width: 1240px; margin-inline: auto; }
 .example { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 16px; padding: 9px 12px 9px 15px; border-radius: 11px; background: var(--wash); color: var(--dim); } .example b { color: var(--ink); font-weight: 600; }
 .example.keep { background: var(--hover); }
 .drop { display: grid; justify-items: center; gap: 14px; padding: 56px 20px; border: 1.5px dashed var(--line-strong); border-radius: 18px; background: var(--card); text-align: center; transition: border-color .16s, background .16s; }
-.drop.over { border-color: var(--tint); background: var(--wash); } .drop h1 { max-width: 15ch; font-size: clamp(28px,5vw,42px); letter-spacing: -.035em; } .drop p { max-width: 52ch; color: var(--dim); font-size: 15px; } .drop p.dim { color: var(--faint); font-size: 13px; }
+.drop.over { border-color: var(--tint-ink); background: var(--wash); } .drop h1 { max-width: 15ch; font-size: clamp(28px,5vw,42px); letter-spacing: -.035em; } .drop p { max-width: 52ch; color: var(--dim); font-size: 15px; } .drop p.dim { color: var(--faint); font-size: 13px; }
 .row2 { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .drop .go, .drop .ghost { min-height: 44px; padding-inline: 22px; font-size: 15px; }
 .how { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-top: 14px; } .how h2 { margin-bottom: 6px; } .how p { color: var(--dim); font-size: 13.5px; }

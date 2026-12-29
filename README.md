@@ -13,5 +13,5 @@ Live at https://bmoneyx.com. Deploys from `main` on Vercel.
 - `money.js` reads statements, `keep.js` locks the ones people keep, `app.js` draws the screens, `app-frame.js` is the frame round them.
 - `app-sw.js` opens it with no internet. It holds the app's own files and never a statement. **After changing any of those files run `node test/stamp.mjs`.**
 - `node --test test/` runs every test. No build step and no packages.
-- The colour is the four lines at the top of `app.css`, the bMoneyX line in `office-menu.js`, and the tile in `media-src/app-tile`.
+- The colour is the three lines at the top of `app.css`, the bMoneyX line in `office-menu.js`, and the tile in `media-src/app-tile`.
 - A new section is one button in `#places` (`app.html`) and one function in `SCREENS` (`app.js`).

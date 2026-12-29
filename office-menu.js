@@ -8,7 +8,7 @@
     { name: 'bDriveX', what: 'Files', at: 'https://app.bdrivex.com/', colour: '#22c55e', open: true, art: ['M11 13h14l6 6h22a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4Z'], b: [17.500, 18.500, .25] },
     { name: 'bCalX', what: 'Dates', at: 'https://bcalx.com/', colour: '#8b5cf6', open: false, art: ['M13 14h38a4 4 0 0 1 4 4v33a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM18 8h5v9h-5ZM41 8h5v9h-5Z'], lines: 'M9 24H55', b: [18.500, 24.500, .24] },
     { name: 'bPhoneX', what: 'Calls', at: 'https://app.bphonex.com/', colour: '#22b8cf', open: false, art: ['M21 6h22a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z'], lines: 'M28 12h8', b: [17.500, 17.500, .25] },
-    { name: 'bMoneyX', what: 'Money', at: 'https://bmoneyx.com/app', colour: '#e83e9e', open: false, art: ['M32 9a23 23 0 1 1 0 46a23 23 0 1 1 0-46Z'], lines: 'M32 12.500a19.500 19.500 0 1 1 0 39a19.500 19.500 0 1 1 0-39Z', b: [17, 17.400, .25] },
+    { name: 'bMoneyX', what: 'Money', at: 'https://bmoneyx.com/app', colour: '#0b6b43', ink: '#6cc79b', mark: '#a9e5c8', open: false, art: ['M32 9a23 23 0 1 1 0 46a23 23 0 1 1 0-46Z'], lines: 'M32 12.500a19.500 19.500 0 1 1 0 39a19.500 19.500 0 1 1 0-39Z', b: [17, 17.400, .25] }, // ink, mark: a lighter step of a dark colour, to be read on black
   ];
   const B = 'M45 12V42.6A33 33 0 1 1 27 72V30ZM60 57a15 15 0 1 0 0 30a15 15 0 0 0 0-30Z';
   const STYLE = `
@@ -35,7 +35,7 @@
   const shape = (tag, props, ...kids) => { const el = document.createElementNS(NS, tag); for (const k in props) el.setAttribute(k, props[k]); el.append(...kids); return el; };
   const make = (tag, props, ...kids) => { const el = document.createElement(tag); for (const k in props) el.setAttribute(k, props[k]); el.append(...kids); return el; };
   const drawing = (app) => {
-    const dark = '#0b0c0f', [x, y, s] = app.b;
+    const dark = app.mark ?? '#0b0c0f', [x, y, s] = app.b;
     return shape('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
       ...app.art.map((d) => shape('path', { d, fill: app.colour })),
       ...(app.lines ? [shape('path', { d: app.lines, fill: 'none', stroke: dark, 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-opacity': app.seal ? 1 : .55 })] : []),
@@ -55,7 +55,7 @@
     const links = apps.map((a) => {
       const current = a.name === here;
       const link = make('a', { href: current ? '#' : a.at, ...(current ? { 'aria-current': 'page' } : { target: '_blank', rel: 'noopener' }) }, drawing(a), make('b', {}, a.name.slice(0, -1), make('i', {}, 'X')), make('small', {}, a.what));
-      link.style.setProperty('--k', a.colour);
+      link.style.setProperty('--k', a.ink ?? a.colour);
       if (current) link.addEventListener('click', (e) => { e.preventDefault(); shut(); });
       return link;
     });
