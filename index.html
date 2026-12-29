@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://bwalletx.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://bwalletx.com https://chat.bwalletx.com; connect-src https://pay.bwallet.space wss://relay.bwallet.space; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bMoneyX · All your money, one place</title>
 <meta name="description" content="See all your bank accounts in one place. Drop in your statements: they are read on your own device and never uploaded. We never hold your money.">
@@ -290,8 +291,8 @@ footer{border-top:1px solid #121317;padding:40px 0 56px;color:var(--dim);font-si
     <span>By The Bitcoin Corporation Ltd.</span>
   </div>
 </footer>
-<script src="https://connect.bwalletx.com/v0.9/connect.js" crossorigin="anonymous"></script>
-<script src="/connect-backup.js"></script>
+<!-- Same site as people's kept statements, so this page too runs only its own scripts (vercel.json and the policy above). -->
+<script src="/vendor/bwalletx-connect/bwalletx-connect-0.9.6.global.js" integrity="sha384-JrKn6rkN1OZdks1REhAFsoneBi8zSLiwgQm3P+s6CSuhhu5HPenFkKMbSnUS8FPU"></script>
 <script src="/bwx-connect.js"></script>
 </body>
 </html>

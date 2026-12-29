@@ -2,7 +2,7 @@
   'use strict';
   const M = window.Money, $ = (id) => document.getElementById(id), main = $('main'), file = $('file');
   /** Everything lives here, in this tab. Nothing is sent, and nothing is stored unless the person asks (keep.js). */
-  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '' };
+  const S = { tab: 'overview', accounts: [], example: false, notes: [], left: [], ask: [], find: '', kind: '', wallet: false, lock: null, saved: false, kept: '', own: '' };
   const gbp = (p, whole) => (p < 0 ? '−' : '') + '£' + (whole ? Math.round(Math.abs(p) / 100).toLocaleString('en-GB') : (Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const mon = (k, long) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: long ? 'long' : 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -73,18 +73,18 @@
   const pack = () => ({ accounts: S.accounts.map((a) => ({ ...a, files: [...a.files] })), left: S.left });
   const unpack = (d) => { S.accounts = d.accounts.map((a) => ({ ...a, files: new Set(a.files) })); S.left = d.left || []; fileNo = Math.max(0, ...S.accounts.flatMap((a) => [...a.files]), ...S.left.map((x) => x.from)); };
   const plainly = (e) => (e && e.message === 'CHANGED' ? 'Another tab has saved since, so this one didn’t save over it. Reload to see the newest.' : e && e.name === 'QuotaExceededError' ? 'This device has no room left, so it didn’t save.' : 'Your wallet didn’t say yes, or didn’t answer, so nothing changed.');
-  async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = true; S.kept = ''; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
+  async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = true; S.kept = ''; S.own = l.who; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
   async function keep() { const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { S.kept = plainly(e); } draw(); }
   async function unlock() {
     const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw();
-    try { const d = await l.open(); if (S.lock !== l) return; const here = S.example ? [] : S.accounts; S.example = false; S.kept = '';
+    try { const d = await l.open(); if (S.lock !== l) return; const here = S.example ? [] : S.accounts; S.example = false; S.kept = ''; S.own = l.who;
       if (d) { const mine = here.map((a) => ({ ...a })), left = S.left; unpack(d); // What was added before opening goes back through the same questions.
         for (const a of mine) S.ask.push({ s: { id: a.id, label: '', list: a.list, sure: true, broken: a.broken, flipped: a.flipped, segs: a.segs, seg: { from: a.list[0].date, to: a.list.at(-1).date } }, from: ++fileNo, file: a.name, to: null, name: a.name });
         for (const x of left) if (!S.left.some((y) => y.text === x.text)) S.left.push(x); settle(); if (mine.length) await save(); }
     } catch (e) { S.kept = e && e.name === 'OperationError' ? 'That copy can’t be opened with this wallet.' : plainly(e); }
     draw();
   }
-  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.kept = 'The kept copy is deleted. What’s on this screen goes when you close it.'; } catch { S.kept = 'It couldn’t be deleted. Try again.'; } draw(); }
+  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.own = ''; S.kept = 'The kept copy is deleted. What’s on this screen goes when you close it.'; } catch { S.kept = 'It couldn’t be deleted. Try again.'; } draw(); }
   function keeper() {
     if (S.ask.length) return null; const b = (t, f, cls = 'ghost small') => el('button', { class: cls, onclick: f }, t), box = (t, ...k) => el('div', { class: 'example keep' }, el('span', {}, t), el('span', { class: 'grow' }), ...k), busy = S.kept.startsWith('Approve');
     if (busy) return box(S.kept);
@@ -96,7 +96,7 @@
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
   const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
-  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); });
+  $('forget').addEventListener('click', () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; S.own = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); });
 
   const tip = $('tip');
   const showTip = (e, head, lines) => { tip.replaceChildren(el('b', {}, head), ...lines.map((l) => el('div', { class: 'num' }, l))); tip.hidden = false; const r = e.currentTarget.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); tip.style.left = x + 'px'; tip.style.top = Math.max(66, r.top - tip.offsetHeight - 4) + 'px'; };
@@ -209,9 +209,10 @@
   for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
   /** A fresh lock for the wallet that's connected: what is kept stays kept, and has to be opened again. */
   async function relock() { const w = S.wallet; S.lock = null; S.saved = false; if (!w || !w.wallet) return; let has = false; try { has = await Keep.has(w.identityKey); } catch { return; } if (S.wallet !== w) return; S.lock = Keep.lock(w.wallet, w.identityKey); S.saved = has; draw(); }
-  document.addEventListener('bwalletx:connected', (e) => { S.wallet = e.detail || {}; relock(); draw(); });
-  // Disconnecting takes kept statements off the screen. The locked copy stays.
-  document.addEventListener('bwalletx:disconnected', () => { if (keeping() && !S.kept) { S.accounts = []; S.ask = []; S.left = []; S.notes = []; } S.wallet = false; S.lock = null; S.saved = false; S.kept = ''; S.sure = false; draw(); });
+  /** `own`: whose kept statements are on the screen. They leave it with that wallet, whatever else went wrong; the locked copy stays. */
+  const leave = () => { if (S.own) { S.accounts = []; S.ask = []; S.left = []; S.notes = []; } S.own = ''; S.lock = null; S.saved = false; S.kept = ''; S.sure = false; };
+  document.addEventListener('bwalletx:connected', (e) => { const w = e.detail || {}; if (S.lock && S.lock.who === w.identityKey) { S.wallet = w; return; } leave(); S.wallet = w; relock(); draw(); });
+  document.addEventListener('bwalletx:disconnected', () => { leave(); S.wallet = false; draw(); });
   addEventListener('beforeunload', (e) => { if ((S.ask.length || (S.accounts.length && !(keeping() && !S.kept))) && !S.example) e.preventDefault(); });
   let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
   if (SCREENS[location.hash.slice(1)]) S.tab = location.hash.slice(1);

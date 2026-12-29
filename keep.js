@@ -35,7 +35,7 @@
       rev++;
     })); };
     const drop = () => (line = line.catch(() => {}).then(() => tx('readwrite', (s) => { s.delete(who); })).then(() => { key = null; rev = 0; }));
-    return { open, start, save, drop, on: () => !!key };
+    return { who, open, start, save, drop, on: () => !!key };
   }
   root.Keep = { lock, has: async (who) => !!(await row(who)) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
