@@ -27,3 +27,7 @@ test('the page rules: its own scripts only, and nowhere to send anything but the
   assert.doesNotMatch(page, /<script(?![^>]*src=)|\son\w+=/);
 });
 test('an app of its own, and only at /app', () => { const m = JSON.parse(text('app.webmanifest')); assert.deepEqual([m.id, m.start_url, m.scope, m.display], ['/app', '/app', '/app', 'standalone']); assert.ok(named.includes('/app.webmanifest')); });
+test('the wallet button opens and closes the wallet, and says neither', () => {
+  const f = text('app-frame.js'), line = f.split('\n').find((l) => l.includes("opener.addEventListener('click'")); assert.match(line, /openWallet\(\{ toggle: true \}\)/); assert.equal(f.match(/\.openWallet\(/g).length, 1);
+  assert.match(line, /Give your wallet a moment, then press again\./); assert.doesNotMatch(line, /is opening|couldn.t open|is closed/i);
+});

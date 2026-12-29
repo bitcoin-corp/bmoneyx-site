@@ -49,8 +49,9 @@
   } catch { /* the browser decides */ }
 
   // ---------- your wallet beside the app: only where it is an extension that can open itself, and it may load after this page ----------
+  // Pressed again, it closes (wallets up to 5.2.82 only open), so nothing here says which it did.
   const opener = $('wallet'), can = () => typeof window.CWI?.openWallet === 'function', look = () => { opener.hidden = !can(); };
-  opener.addEventListener('click', async () => { try { await window.CWI.openWallet(); } catch (e) { say(/just opened/i.test(e?.message ?? '') ? 'Your wallet is opening.' : 'Your wallet couldn’t open from here. Use its button in Chrome’s toolbar.'); } });
+  opener.addEventListener('click', async () => { try { await window.CWI.openWallet({ toggle: true }); } catch (e) { say(/just opened/i.test(e?.message ?? '') ? 'Give your wallet a moment, then press again.' : 'That didn’t work from here. Use your wallet’s button in Chrome’s toolbar.'); } });
   look(); for (const ms of [300, 1500]) setTimeout(look, ms); addEventListener('focus', look);
 
   window.officeMenu?.($('top'), 'bMoneyX');

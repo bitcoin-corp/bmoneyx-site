@@ -4,11 +4,17 @@
   const APPS = [
     { name: 'bWriterX', what: 'Documents', at: 'https://app.bwriterx.com/', colour: '#f5b800', open: true, art: ['M17 10h19l11 11v31a3 3 0 0 1-3 3H17a3 3 0 0 1-3-3V13a3 3 0 0 1 3-3Z'], b: [15, 16, .27] },
     { name: 'bSheetsX', what: 'Spreadsheets', at: 'https://bsheetsx.com/app', colour: '#4c6fff', open: true, art: ['M13 10h38a4 4 0 0 1 4 4v36a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4Z'], lines: 'M9 22H55M24 10V54', b: [25, 23.500, .25] },
-    { name: 'bMailX', what: 'Letters', at: 'https://app.bmailx.com/', colour: '#f25f5c', open: false, art: ['M13 14h38a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6Z'], lines: 'm9 18.500 23 17 23-17', seal: true, b: [16.88, 18.76, 0.252] },
+    { name: 'bMailX', what: 'Letters', at: 'https://app.bmailx.com/', colour: '#f25f5c', open: true, art: ['M13 14h38a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6Z'], lines: 'm9 18.500 23 17 23-17', seal: true, b: [16.88, 18.76, 0.252] },
     { name: 'bDriveX', what: 'Files', at: 'https://app.bdrivex.com/', colour: '#22c55e', open: true, art: ['M11 13h14l6 6h22a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4Z'], b: [17.500, 18.500, .25] },
+    { name: 'bPhoneX', what: 'Calls', at: 'https://app.bphonex.com/', colour: '#22b8cf', open: true, art: ['M21 6h22a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z'], lines: 'M28 12h8', b: [17.500, 17.500, .25] },
     { name: 'bCalX', what: 'Dates', at: 'https://bcalx.com/', colour: '#8b5cf6', open: false, art: ['M13 14h38a4 4 0 0 1 4 4v33a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM18 8h5v9h-5ZM41 8h5v9h-5Z'], lines: 'M9 24H55', b: [18.500, 24.500, .24] },
-    { name: 'bPhoneX', what: 'Calls', at: 'https://app.bphonex.com/', colour: '#22b8cf', open: false, art: ['M21 6h22a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z'], lines: 'M28 12h8', b: [17.500, 17.500, .25] },
-    { name: 'bMoneyX', what: 'Money', at: 'https://bmoneyx.com/app', colour: '#0b6b43', ink: '#6cc79b', mark: '#a9e5c8', open: false, art: ['M32 9a23 23 0 1 1 0 46a23 23 0 1 1 0-46Z'], lines: 'M32 12.500a19.500 19.500 0 1 1 0 39a19.500 19.500 0 1 1 0-39Z', b: [17, 17.400, .25] }, // ink, mark: a lighter step of a dark colour, to be read on black
+    { name: 'bMoneyX', what: 'Money', at: 'https://bmoneyx.com/app', colour: '#0b6b43', ink: '#6cc79b', mark: '#a9e5c8', open: true, art: ['M32 9a23 23 0 1 1 0 46a23 23 0 1 1 0-46Z'], lines: 'M32 12.500a19.500 19.500 0 1 1 0 39a19.500 19.500 0 1 1 0-39Z', b: [17, 17.400, .25] },
+    { name: 'bTerminalX', what: 'Command line', at: 'https://bterminalx.com/', colour: '#000', ink: '#fff', outline: '#fff', open: true, art: ['M13 10h38a5 5 0 0 1 5 5v34a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5Z'], b: [11, 11.300, .35] }, // black with a white outline (RB, 29 Dec 2026)
+    // The rest of the family that bwalletx.com/family calls Live, in its colours.
+    { name: 'bChatX', what: 'Rooms', at: 'https://www.bchatx.com/', colour: '#c9ced8', open: true, art: ['M14 9h36a7 7 0 0 1 7 7v24a7 7 0 0 1-7 7H32L19 57V47h-5a7 7 0 0 1-7-7V16a7 7 0 0 1 7-7Z'], b: [17, 13.400, .25] },
+    { name: 'bSignX', what: 'Contracts', at: 'https://bsignx.com/', colour: '#f4f4f2', open: true, art: ['M16 7h32a4 4 0 0 1 4 4v42a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Z'], lines: 'M19 48c4-7 7-7 7-1 2-4 5-4 6 0 3-3 6-2 13-1', b: [17, 11, .25] },
+    { name: 'bMarketX', what: 'Buy and sell', at: 'https://bmarketx.com/', colour: '#22d39a', open: true, art: ['M12 20h40l3 32a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4Z', 'M20 22v-4a12 12 0 0 1 24 0v4h-4v-4a8 8 0 0 0-16 0v4Z'], b: [17, 23.500, .25] },
+    { name: 'bJobsX', what: 'Paid work', at: 'https://bjobsx.com/', colour: '#2fd4c4', open: true, art: ['M11 19h42a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4V23a4 4 0 0 1 4-4Z', 'M21 20v-6a6 6 0 0 1 6-6h10a6 6 0 0 1 6 6v6h-4v-6a2 2 0 0 0-2-2H27a2 2 0 0 0-2 2v6Z'], b: [17, 22.400, .25] },
   ];
   const B = 'M45 12V42.6A33 33 0 1 1 27 72V30ZM60 57a15 15 0 1 0 0 30a15 15 0 0 0 0-30Z';
   const STYLE = `
@@ -37,10 +43,10 @@
   const drawing = (app) => {
     const dark = app.mark ?? '#0b0c0f', [x, y, s] = app.b;
     return shape('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
-      ...app.art.map((d) => shape('path', { d, fill: app.colour })),
+      ...app.art.map((d) => shape('path', { d, fill: app.colour, ...(app.outline ? { stroke: app.outline, 'stroke-width': 1.3 } : {}) })),
       ...(app.lines ? [shape('path', { d: app.lines, fill: 'none', stroke: dark, 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-opacity': app.seal ? 1 : .55 })] : []),
       ...(app.seal ? [shape('circle', { cx: 32, cy: 33.5, r: 15.4, fill: dark })] : []),
-      shape('path', { d: B, 'fill-rule': 'evenodd', fill: app.seal ? app.colour : dark, transform: `translate(${x} ${y}) scale(${s})` }));
+      shape('path', { d: B, 'fill-rule': 'evenodd', fill: app.seal || app.outline ? app.colour : dark, ...(app.outline ? { stroke: app.outline, 'stroke-width': 3.7 } : {}), transform: `translate(${x} ${y}) scale(${s})` }));
   };
 
   /** `bar`: where the button goes, first. `here`: this app's name. `apps`: only for showing the design. */
