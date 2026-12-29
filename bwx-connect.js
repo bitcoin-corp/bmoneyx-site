@@ -40,7 +40,8 @@
   let turn = 0; // goes up whenever the connection changes: an answer to an older question is not used
   const draw = () => slots.forEach((s) => {
     s.innerHTML = '';
-    if (via === null && !busy && noWallet) {
+    const plain = 'plain' in s.dataset; // the office apps' top row: the one word Connect (its sheet has the way to get a wallet)
+    if (via === null && !busy && noWallet && !plain) {
       const a = document.createElement('a');
       a.className = 'bwxc'; a.href = getUrl; a.target = '_blank'; a.rel = 'noopener';
       a.textContent = 'Get bWalletX';
@@ -50,7 +51,7 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'bwxc' + (via !== null ? ' on' : '');
-    b.innerHTML = via !== null ? `<i></i>${key ? esc(handle || short(key)) : 'Connected'}` : busy ? 'Connecting…' : 'Connect<span class="w"> bWalletX</span>';
+    b.innerHTML = via !== null ? `<i></i>${key ? esc(handle || short(key)) : 'Connected'}` : busy ? 'Connecting…' : plain ? '<img src="/wallet.svg" width="17" height="17" alt="">Connect' : 'Connect<span class="w"> bWalletX</span>';
     b.title = via !== null ? 'Connected to bWalletX. Click to disconnect.' : 'Connect your bWalletX';
     b.disabled = busy;
     // A page's own click() on the button (it wants the wallet) never disconnects a phone that hasn't said its name yet.
