@@ -90,6 +90,7 @@ main > * { max-width: 1240px; margin-inline: auto; }
 .tile p:first-child { color: var(--dim); font-size: 13px; } .tile strong { display: block; margin: 6px 0 4px; font: 700 27px/1.15 var(--hf); letter-spacing: -.02em; } .tile small { color: var(--faint); font-size: 12.5px; }
 .example { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 16px; padding: 9px 12px 9px 15px; border-radius: 11px; background: var(--wash); color: var(--dim); } .example b { color: var(--ink); font-weight: 600; }
 .example.keep { background: var(--hover); }
+.pair { display: flex; gap: 10px; margin-left: auto; } .sends { margin: -8px 0 14px; } .msg.sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .msg.sheet span { flex: 1 1 260px; }
 .drop { display: grid; justify-items: center; gap: 14px; padding: 56px 20px; border: 1.5px dashed var(--line-strong); border-radius: 18px; background: var(--card); text-align: center; transition: border-color .16s, background .16s; }
 .drop.over { border-color: var(--tint-ink); background: var(--wash); } .drop h1 { max-width: 15ch; font-size: clamp(28px,5vw,42px); letter-spacing: -.035em; } .drop p { max-width: 52ch; color: var(--dim); font-size: 15px; } .drop p.dim { color: var(--faint); font-size: 13px; }
 .row2 { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
