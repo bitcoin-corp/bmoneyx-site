@@ -211,7 +211,7 @@
       C('bSharesX', 'Next', 'next', 'Your company’s own register: who holds what, and what was paid for it.', ['Share money shown apart from spending money', 'Your own holdings beside your savings']),
       C('Companies House', 'Next', 'next', 'Its public record is free to read by computer.', ['Deadlines, officers and filings', 'Checked against your own register', 'Later: filing share forms from bSharesX, always pressed by a director']),
       C('HMRC', 'Later', 'wait', 'We’d help you get ready, not file for you.', ['Tax-year totals and a clean export for your accountant', 'Returns still go from HMRC-recognised software, such as Xero or FreeAgent']),
-      C('bSheetsX', 'Works now', 'on', 'Your payments as a spreadsheet, with a summary of each month.', ['In Payments, press Open in bSheetsX. They go straight there in this browser, and nothing is uploaded', 'Update from bMoneyX, a button there, adds what’s new and keeps your own notes and columns', 'Bank details never go on chain, so Save on chain is off for those spreadsheets', 'You can still save the list as a file']))];
+      C('bSheetsX', 'Works now', 'on', 'Your payments as a spreadsheet, with a summary of the last 12 months.', ['In Payments, press Open in bSheetsX. They go straight there in this browser, and nothing is uploaded', 'Update from bMoneyX, a button there, adds what’s new and keeps your own notes and columns', 'Bank details never go on chain, so Save on chain is off for those spreadsheets', 'You can still save the list as a file']))];
   }
 
   const SCREENS = { overview, payments, regular, company, connections };
