@@ -16,9 +16,12 @@
   const plural = (n, one) => `${n.toLocaleString('en-GB')} ${one}${n === 1 ? '' : 's'}`;
   const freeName = (base) => { let name = base, n = 2; while (S.accounts.some((a) => a.name === name)) name = `${base} ${n++}`; return name; };
   let fileNo = 0;
+  /** What is on the screen is about to change or go: payments already picked for bSheetsX go with it (to-sheets.js). */
+  const unsend = () => { S.sheet = null; return ToSheets.stop(); };
   async function take(files) {
+    const stopped = unsend();
     if (S.example) { S.accounts = []; S.example = false; }
-    S.notes = []; for (const q of S.ask) q.to = null;
+    S.notes = stopped ? [{ ok: true, text: 'Nothing was sent to bSheetsX, because your statements were changing. Press Open in bSheetsX again.' }] : []; for (const q of S.ask) q.to = null;
     for (const f of files) {
       try {
         if (f.size > M.MAX_BYTES) throw new Error('That file is over 10 MB. Try one year at a time.');
@@ -74,10 +77,10 @@
   const unpack = (d) => { S.accounts = d.accounts.map((a) => ({ ...a, files: new Set(a.files) })); S.left = d.left || []; fileNo = Math.max(0, ...S.accounts.flatMap((a) => [...a.files]), ...S.left.map((x) => x.from)); };
   const plainly = (e) => (e && e.message === 'OTHER' ? 'Your wallet is on a different account now. Disconnect, then connect again.' : e && e.message === 'NEWER' ? 'That copy was kept by a newer bMoneyX. Reload this page and try again.' : e && e.message === 'CHANGED' ? 'Another tab has saved since, so this one didn’t save over it. Reload to see the newest.' : e && e.name === 'QuotaExceededError' ? 'This device has no room left, so it didn’t save.' : 'Your wallet didn’t say yes, or didn’t answer, so nothing changed.');
   async function save() { if (!keeping()) return; const l = S.lock; try { await l.save(pack()); if (S.lock === l) { S.saved = S.some = true; S.kept = ''; S.own = l.who; } } catch (e) { S.kept = e && (e.message === 'CHANGED' || e.name === 'QuotaExceededError') ? plainly(e) : 'It didn’t save. Your statements are still on this screen.'; draw(); } }
-  async function keep() { const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { if (S.lock !== l) return; S.kept = plainly(e); } draw(); }
+  async function keep() { unsend(); const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw(); try { await l.start(); if (S.lock !== l) return; S.kept = ''; await save(); } catch (e) { if (S.lock !== l) return; S.kept = plainly(e); } draw(); }
   async function unlock() {
-    const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw();
-    try { const d = await l.open(); if (S.lock !== l) return; if (!d) { S.saved = false; S.some = false; S.kept = 'That copy isn’t here any more.'; draw(); return; } const here = S.example ? [] : S.accounts; S.example = false; S.kept = ''; S.own = l.who;
+    unsend(); const l = S.lock; S.kept = 'Approve it in your bWalletX…'; draw();
+    try { const d = await l.open(); if (S.lock !== l) return; if (!d) { S.saved = false; S.some = false; S.kept = 'That copy isn’t here any more.'; draw(); return; } const here = S.example ? [] : S.accounts; S.example = false; S.kept = ''; S.own = l.who; unsend();
       if (d) { const mine = here.map((a) => ({ ...a })), left = S.left, asked = fileNo; unpack(d);
         // Files read since the page opened were numbered from 1, as the kept ones were: move them past those.
         const past = fileNo; for (const q of S.ask) q.from += past; for (const x of left) x.from += past; fileNo += asked; // What was added before opening goes back through the same questions.
@@ -86,7 +89,7 @@
     } catch (e) { if (S.lock !== l) return; S.kept = e && e.name === 'OperationError' ? 'That copy can’t be opened with this wallet.' : plainly(e); }
     draw();
   }
-  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; try { await S.lock.drop(); S.saved = false; S.some = false; S.own = ''; S.kept = 'The kept copy is deleted.'; } catch (e) { S.kept = e && e.message === 'CHANGED' ? 'Another tab has kept something newer, so nothing was deleted. Reload to see it.' : 'It couldn’t be deleted. Try again.'; } draw(); }
+  async function drop() { if (!S.sure) { S.sure = true; draw(); return; } S.sure = false; unsend(); try { await S.lock.drop(); S.saved = false; S.some = false; S.own = ''; S.kept = 'The kept copy is deleted.'; } catch (e) { S.kept = e && e.message === 'CHANGED' ? 'Another tab has kept something newer, so nothing was deleted. Reload to see it.' : 'It couldn’t be deleted. Try again.'; } draw(); }
   function keeper() {
     if (S.ask.length) return null; const b = (t, f, cls = 'ghost small') => el('button', { class: cls, onclick: f }, t), box = (t, ...k) => el('div', { class: 'example keep' }, el('span', {}, t), el('span', { class: 'grow' }), ...k), busy = S.kept.startsWith('Approve');
     if (busy) return box(S.kept, b('Cancel', () => { S.kept = ''; relock(); }));
@@ -99,12 +102,12 @@
     return S.kept ? box(S.kept) : null;
   }
   file.addEventListener('change', () => { const f = [...file.files]; file.value = ''; if (f.length) take(f); });
-  const showExample = () => { S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
+  const showExample = () => { unsend(); S.accounts = window.bMoneyExample(); S.ask = []; S.left = []; S.example = true; S.notes = []; draw(); };
   $('new').addEventListener('click', choose); $('newHere').addEventListener('click', choose);
   $('brand').addEventListener('click', () => { if (S.ask.length) return; S.notes = []; go('overview'); });
   /** Looking for something opens Payments, with the cursor left where it is. */
   find.addEventListener('input', () => { S.find = find.value; if (refill) return refill(); S.notes = []; S.kind = ''; S.tab = 'payments'; history.replaceState(null, '', '#payments'); draw(); main.scrollTop = 0; });
-  const clear = () => { S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; S.own = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); };
+  const clear = () => { ToSheets.cancel(); S.sheet = null; S.accounts = []; S.ask = []; S.left = []; S.example = false; S.notes = []; S.sure = false; S.kept = ''; S.own = ''; if (S.wallet) relock(); S.find = S.kind = ''; S.tab = 'overview'; draw(); };
   $('forget').addEventListener('click', clear);
 
   const tip = $('tip');
@@ -162,10 +165,10 @@
   const LINE = 'Your payments go straight to bSheetsX in this browser. Nothing is uploaded.';
   /** What to say about payments on their way to bSheetsX (to-sheets.js). `file`: a file is the other way. */
   const toSheets = (n, update, list) => (what) => {
-    const many = plural(n, 'payment'), T = { opening: 'Opening bSheetsX in a new tab…', sending: `Sending your ${many}…`, got: update ? `bSheetsX has your ${many}.` : `bSheetsX has your ${many}. Go to its tab and choose Open.`, opened: update ? 'Your spreadsheet in bSheetsX is up to date. Its tab says what changed.' : `Your ${many} ${n === 1 ? 'is' : 'are'} in bSheetsX.`, no: update ? 'bSheetsX didn’t change anything. Its tab says why.' : 'bSheetsX didn’t open anything.', bad: 'bSheetsX couldn’t use that list, so nothing was opened. Save it as a file and open that instead.', blocked: 'Your browser stopped the new tab. Allow it and press again, or save a file and open that in bSheetsX.', silent: 'bSheetsX hasn’t answered. Close its tab and press again, or save a file and open that in bSheetsX.', many: `That’s over ${ToSheets.MAX.toLocaleString('en-GB')} payments, which is too many to send at once. Choose one kind first, or save a file.` };
-    S.sheet = { text: T[what], list: ['bad', 'blocked', 'silent', 'many'].includes(what) ? list : null }; draw();
+    const many = plural(n, 'payment'), T = { opening: 'Opening bSheetsX in a new tab…', sending: `Sending your ${many}…`, got: update ? `bSheetsX has your ${many}.` : `bSheetsX has your ${many}. Go to its tab and choose Open.`, opened: update ? 'Your spreadsheet in bSheetsX is up to date. Its tab says what changed.' : `Your ${many} ${n === 1 ? 'is' : 'are'} in bSheetsX.`, no: update ? 'bSheetsX didn’t change anything. Its tab says why.' : 'bSheetsX didn’t open anything.', bad: 'bSheetsX couldn’t use that list, so nothing was opened. Save it as a file and open that instead.', blocked: 'Your browser stopped the new tab. Allow it and press again, or save a file and open that in bSheetsX.', silent: update ? 'Your spreadsheet hasn’t answered. Look in its tab: if it isn’t up to date, send them again, or press Update from bMoneyX there to start again.' : 'bSheetsX hasn’t answered. Close its tab and press again, or save a file and open that in bSheetsX.', many: `That’s over ${ToSheets.MAX.toLocaleString('en-GB')} payments, which is too many to send at once. Choose one kind first, or save a file.` };
+    S.sheet = { text: T[what], list: ['bad', 'blocked', 'silent', 'many'].includes(what) ? list : null, again: update && what === 'silent' }; draw();
   };
-  const sheetNote = () => S.sheet && el('div', { class: 'msg sheet' + (S.sheet.list ? ' bad' : '') }, el('span', {}, S.sheet.text), S.sheet.list && el('button', { class: 'ghost small', onclick: () => give(S.sheet.list) }, 'Save as a spreadsheet'));
+  const sheetNote = () => S.sheet && el('div', { class: 'msg sheet' + (S.sheet.list ? ' bad' : '') }, el('span', {}, S.sheet.text), S.sheet.again && el('button', { class: 'go small', onclick: () => ToSheets.resend(S.sheet.list) }, 'Send again'), S.sheet.list && el('button', { class: 'ghost small', onclick: () => give(S.sheet.list) }, 'Save as a spreadsheet'));
   /** bSheetsX opened this tab to update a spreadsheet. Nothing goes until this is pressed. */
   const asking = (list) => { if (!ToSheets.asked) return null; const own = list.length > 0 && !S.example, ready = own && !S.ask.length; return el('div', { class: 'example sheets' }, el('b', {}, 'bSheetsX is waiting for your payments.'), ready ? LINE : S.ask.length ? 'Answer the question below, then send them.' : S.example ? 'These are made up. Add your own statements first, then send them.' : 'Add your statements here first, then send them.', el('span', { class: 'grow' }), el('span', { class: 'pair' }, el('button', { class: 'go small', disabled: !ready, onclick: () => ToSheets.answer(list, toSheets(list.length, true, list)) }, 'Send my payments'), el('button', { class: 'ghost small', onclick: () => { ToSheets.drop(); draw(); } }, 'Not now'))); };
   let refill = null; // the payments list, while it is on the screen: the search in the top row fills it again
@@ -230,10 +233,10 @@
   $('places').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.notes = []; S.sheet = null; if (b.dataset.tab === 'payments') S.kind = ''; go(b.dataset.tab); } });
   for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); document.querySelector('.drop')?.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') take([...e.dataTransfer.files]); });
   /** A fresh lock for the wallet that's connected: what is kept stays kept, and has to be opened again. */
-  async function relock() { const w = S.wallet; S.lock = null; S.saved = false; if (!w || !w.wallet) return; let has = false; try { has = await Keep.has(w.identityKey); } catch { return; } if (S.wallet !== w) return; S.lock = Keep.lock(w.wallet, w.identityKey); S.saved = has; draw(); }
-  /** `own`: whose kept statements are on the screen. They leave it with that wallet, whatever else went wrong; the locked copy stays. */
-  const leave = () => { if (S.own) { S.accounts = []; S.ask = []; S.left = []; S.notes = []; } S.own = ''; S.lock = null; S.saved = false; S.kept = ''; S.sure = false; };
-  document.addEventListener('bwalletx:connected', (e) => { const w = e.detail || {}; if (S.lock && S.lock.who === w.identityKey) { S.wallet = w; return; } leave(); S.wallet = w; relock(); draw(); });
+  async function relock() { unsend(); const w = S.wallet; S.lock = null; S.saved = false; if (!w || !w.wallet) return; let has = false; try { has = await Keep.has(w.identityKey); } catch { return; } if (S.wallet !== w) return; S.lock = Keep.lock(w.wallet, w.identityKey); S.saved = has; draw(); }
+  /** `own`: whose kept statements are on the screen. They leave it with that wallet, whatever else went wrong; the locked copy stays. `first`: a wallet where there was none, so nobody leaves, and a spreadsheet waiting for payments may be why they connected. */
+  const leave = (first) => { if (first) ToSheets.stop(); else ToSheets.cancel(); S.sheet = null; if (S.own) { S.accounts = []; S.ask = []; S.left = []; S.notes = []; } S.own = ''; S.lock = null; S.saved = false; S.kept = ''; S.sure = false; };
+  document.addEventListener('bwalletx:connected', (e) => { const w = e.detail || {}; if (S.lock && S.lock.who === w.identityKey) { S.wallet = w; return; } leave(!S.wallet && !S.own); S.wallet = w; relock(); draw(); });
   document.addEventListener('bwalletx:disconnected', () => { leave(); S.wallet = false; draw(); });
   addEventListener('beforeunload', (e) => { if ((S.ask.length || (S.accounts.length && !(keeping() && !S.kept))) && !S.example) e.preventDefault(); });
   let slimNow = innerWidth < 700; addEventListener('resize', () => { if (slimNow !== innerWidth < 700) { slimNow = !slimNow; draw(); } });
