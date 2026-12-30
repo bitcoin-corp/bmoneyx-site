@@ -17,7 +17,7 @@ test('the offline copy has everything the page loads, and the page loads only fr
 });
 test('the offline copy never holds what it is given: it writes its own list once, and nothing after', () => {
   assert.equal(sw.match(/\.addAll\(/g).length, 1); assert.doesNotMatch(sw, /\.put\(|\.add\(|indexedDB|\.formData|\.text\(|postMessage|addEventListener\('(message|push|sync)/);
-  for (const f of ['app.js', 'keep.js', 'money.js', 'app-frame.js']) assert.doesNotMatch(text(f), /\bcaches\b|\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, f);
+  for (const f of ['app.js', 'keep.js', 'money.js', 'app-frame.js', 'to-sheets.js']) assert.doesNotMatch(text(f), /\bcaches\b|\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, f);
 });
 test('the page rules: its own scripts only, and nowhere to send anything but the wallet’s own two addresses', () => {
   const all = rules.find((h) => h.source === '/((?!app-sw\\.js).*)'), meta = policy({ headers: [{ key: 'Content-Security-Policy', value: page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1] }] });
